@@ -1,0 +1,831 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Clickable prototype of docs/karten-editor.md; open this file in a browser. -->
+<style>body { margin: 0; } [hidden] { display: none !important; }</style>
+<title>Karten-Editor</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;600&family=Red+Hat+Text:wght@400;500;600&family=Red+Hat+Mono&display=swap">
+<style>
+/* Layout: prototype controls on top, then the app frame (breadcrumb, map with tools, panel beside it / sheet below on phones). PatternFly 6 look of the Cable Editor. */
+:root {
+  --bg: #f2f2f2; --surface: #ffffff; --surface-2: #f5f5f5; --fg: #151515; --muted: #4d4d4d;
+  --line: #c7c7c7; --accent: #0066cc; --accent-fg: #ffffff; --accent-soft: #e0f0ff;
+  --warn: #dca614; --warn-soft: #fff4cc; --warn-fg: #73480b; --danger: #b1380b; --danger-soft: #fdeee8;
+  --ok: #3d7317;
+  --map-land: #eef3e3; --map-field: #e2ecd0; --map-road: #ffffff; --map-road-edge: #c9c3b4; --map-water: #a9d3ec;
+  --map-build: #d9d2c5; --map-forest: #cfe0b8; --duct: #3c4a5c; --label-bg: rgba(255,255,255,.85); --label-fg: #151515;
+  --shadow: 0 2px 8px rgba(0,0,0,.16);
+  --font-text: "Red Hat Text", "Helvetica Neue", Arial, sans-serif;
+  --font-head: "Red Hat Display", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Red Hat Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #1b1d21; --surface: #292929; --surface-2: #383838; --fg: #e0e0e0; --muted: #a3a3a3;
+  --line: #4d4d4d; --accent: #4394e5; --accent-fg: #151515; --accent-soft: #1b3a5c;
+  --warn: #f0c33c; --warn-soft: #4a3a0c; --warn-fg: #ffe08a; --danger: #f4784a; --danger-soft: #4a2215; --ok: #87bb62;
+  --map-land: #2c3128; --map-field: #333a2c; --map-road: #4a4a46; --map-road-edge: #5c5a52; --map-water: #2f5470;
+  --map-build: #46423b; --map-forest: #2f3b28; --duct: #b9c6d6; --label-bg: rgba(30,30,30,.85); --label-fg: #e0e0e0;
+  --shadow: 0 2px 10px rgba(0,0,0,.5); color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #1b1d21; --surface: #292929; --surface-2: #383838; --fg: #e0e0e0; --muted: #a3a3a3;
+  --line: #4d4d4d; --accent: #4394e5; --accent-fg: #151515; --accent-soft: #1b3a5c;
+  --warn: #f0c33c; --warn-soft: #4a3a0c; --warn-fg: #ffe08a; --danger: #f4784a; --danger-soft: #4a2215; --ok: #87bb62;
+  --map-land: #2c3128; --map-field: #333a2c; --map-road: #4a4a46; --map-road-edge: #5c5a52; --map-water: #2f5470;
+  --map-build: #46423b; --map-forest: #2f3b28; --duct: #b9c6d6; --label-bg: rgba(30,30,30,.85); --label-fg: #e0e0e0;
+  --shadow: 0 2px 10px rgba(0,0,0,.5); color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-text); font-size: 14px; line-height: 1.45;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 16px 32px; }
+h1, h2, h3 { font-family: var(--font-head); font-weight: 600; text-wrap: balance; margin: 0; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.proto { max-width: 1240px; margin: 0 auto; display: grid; gap: 12px; }
+.proto-bar { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; }
+.proto-bar h1 { font-size: 20px; }
+.proto-tag { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--surface); }
+.seg button { border: 0; background: none; padding: 5px 12px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); }
+.seg-label { display: inline-flex; gap: 8px; align-items: center; color: var(--muted); font-size: 13px; }
+
+.stage { display: flex; justify-content: center; }
+.app { container-type: inline-size; width: 100%; height: 680px; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 8px; overflow: hidden; display: grid; grid-template-rows: auto 1fr; position: relative; }
+.stage.phone .app { width: 390px; height: 760px; border-radius: 28px; border-width: 6px; border-color: var(--surface-2); }
+
+.crumb { display: flex; align-items: center; gap: 6px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--surface); flex-wrap: wrap; }
+.crumb .sep { color: var(--muted); }
+.crumb select { border: 1px solid var(--line); border-radius: 4px; background: var(--surface); padding: 2px 6px; }
+.crumb .here { font-weight: 600; }
+.crumb .user { margin-left: auto; font-size: 12px; color: var(--muted); }
+
+.work { display: grid; grid-template-columns: 1fr 340px; min-height: 0; }
+.mapwrap { position: relative; min-height: 0; overflow: hidden; background: var(--map-land); touch-action: none; }
+svg.map { width: 100%; height: 100%; display: block; user-select: none; -webkit-user-select: none; }
+.panel { border-left: 1px solid var(--line); background: var(--surface); overflow-y: auto; display: flex; flex-direction: column; min-height: 0; }
+
+.tools { position: absolute; top: 12px; left: 12px; display: flex; gap: 4px; background: var(--surface); border-radius: 6px; box-shadow: var(--shadow); padding: 4px; z-index: 3; }
+.tools button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; border-radius: 4px; padding: 6px 10px; cursor: pointer; white-space: nowrap; }
+.tools button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); }
+.tools button:hover:not([aria-pressed="true"]) { background: var(--surface-2); }
+.tools svg { width: 16px; height: 16px; flex: none; }
+.hint { position: absolute; top: 60px; left: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; pointer-events: none; z-index: 3; }
+.hint > * { pointer-events: auto; }
+.hint .msg { background: var(--fg); color: var(--surface); border-radius: 6px; padding: 6px 12px; box-shadow: var(--shadow); max-width: 100%; }
+.hint button { border: 0; border-radius: 6px; padding: 6px 12px; background: var(--surface); box-shadow: var(--shadow); cursor: pointer; }
+.hint button.primary { background: var(--accent); color: var(--accent-fg); }
+.basemap { position: absolute; left: 12px; bottom: 12px; z-index: 3; }
+.basemap .seg button { padding: 4px 10px; font-size: 12px; }
+.scale { position: absolute; right: 12px; bottom: 14px; z-index: 3; font-size: 11px; color: var(--muted); background: var(--label-bg); padding: 1px 6px; border-radius: 3px; }
+.vmenu { position: absolute; z-index: 4; background: var(--surface); box-shadow: var(--shadow); border-radius: 6px; padding: 4px; }
+.vmenu button { border: 0; background: none; padding: 6px 12px; cursor: pointer; border-radius: 4px; color: var(--danger); }
+.vmenu button:hover { background: var(--danger-soft); }
+
+/* Changes bar */
+.changes { border-bottom: 1px solid var(--line); background: var(--warn-soft); color: var(--warn-fg); padding: 10px 16px; display: grid; gap: 8px; }
+.changes-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.changes-head strong { margin-right: auto; }
+.changes-head .toggle { border: 0; background: none; color: inherit; text-decoration: underline; cursor: pointer; padding: 0; }
+.changes ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.changes li { display: flex; gap: 8px; align-items: baseline; background: var(--surface); color: var(--fg); border-radius: 4px; padding: 4px 8px; }
+.changes li span { flex: 1; min-width: 0; }
+.changes li button { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 0; white-space: nowrap; }
+.changes .scope { font-size: 12px; }
+.btn { border: 1px solid transparent; border-radius: 999px; padding: 6px 16px; cursor: pointer; background: var(--surface); }
+.btn.primary { background: var(--accent); color: var(--accent-fg); }
+.btn.secondary { border-color: var(--accent); color: var(--accent); background: var(--surface); }
+.btn.link { border: 0; background: none; color: var(--accent); padding: 6px 4px; border-radius: 4px; }
+.btn.danger { border-color: var(--danger); color: var(--danger); background: var(--surface); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+
+.pbody { padding: 16px; display: grid; gap: 14px; align-content: start; }
+.ptitle { display: flex; align-items: center; gap: 10px; }
+.ptitle img { width: 28px; height: 28px; flex: none; }
+.ptitle h2 { font-size: 18px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ptitle .close { border: 0; background: none; cursor: pointer; font-size: 18px; color: var(--muted); padding: 2px 6px; border-radius: 4px; }
+.pill { font-size: 11px; border-radius: 999px; padding: 1px 8px; background: var(--warn-soft); color: var(--warn-fg); white-space: nowrap; }
+.pill.new { background: var(--accent-soft); color: var(--accent); }
+.pill.del { background: var(--danger-soft); color: var(--danger); }
+.field { display: grid; gap: 4px; }
+.field label, .field .lbl { font-size: 13px; font-weight: 600; }
+.field input[type="text"], .field input[type="number"], .field select { border: 1px solid var(--line); border-bottom-color: var(--muted); border-radius: 3px; background: var(--surface); padding: 6px 8px; width: 100%; }
+.field input:disabled, .field select:disabled { background: var(--surface-2); color: var(--muted); }
+.field .help { font-size: 12px; color: var(--muted); }
+.field.flag input, .field.flag select { border-color: var(--warn); box-shadow: 0 0 0 1px var(--warn); }
+.check { display: flex; gap: 8px; align-items: center; }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 13px; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--font-mono); font-size: 13px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.note { font-size: 13px; color: var(--muted); }
+.note.reason { color: var(--fg); background: var(--surface-2); border-radius: 4px; padding: 6px 8px; }
+.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.list button { width: 100%; text-align: left; border: 0; background: none; padding: 6px 8px; border-radius: 4px; cursor: pointer; display: flex; gap: 8px; align-items: center; }
+.list button:hover { background: var(--surface-2); }
+.list img { width: 18px; height: 18px; }
+.legend { display: grid; gap: 6px; font-size: 13px; }
+.legend div { display: flex; align-items: center; gap: 8px; }
+.legend img { width: 20px; height: 20px; }
+.sw { width: 22px; height: 0; border-top: 4px solid; display: inline-block; border-radius: 2px; }
+.steps { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.steps li.done { color: var(--muted); text-decoration: line-through; }
+.steps li.now { font-weight: 600; }
+.grab { display: none; }
+hr.div { border: 0; border-top: 1px solid var(--line); margin: 0; width: 100%; }
+
+.toasts { position: absolute; right: 12px; top: 56px; display: grid; gap: 8px; z-index: 6; max-width: min(360px, calc(100% - 24px)); }
+.toast { background: var(--surface); border-left: 4px solid var(--ok); box-shadow: var(--shadow); border-radius: 4px; padding: 8px 12px; }
+.toast.danger { border-left-color: var(--danger); }
+.toast.info { border-left-color: var(--accent); }
+
+.explain { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px 32px; color: var(--muted); font-size: 13px; }
+.explain h3 { font-size: 14px; color: var(--fg); margin-bottom: 4px; }
+.explain ul { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
+
+/* Phone: map fills the frame, tools on the right edge, the panel is a sheet from the bottom */
+@container (max-width: 700px) {
+  .work { grid-template-columns: 1fr; position: relative; }
+  .tools { flex-direction: column; left: auto; right: 10px; top: 10px; }
+  .tools button span { display: none; }
+  .tools button { padding: 9px; }
+  .hint { top: 10px; left: 10px; right: 62px; }
+  .basemap { bottom: auto; top: auto; left: 10px; }
+  .panel { position: absolute; left: 0; right: 0; bottom: 0; max-height: 128px; border-left: 0; border-top: 1px solid var(--line);
+    border-radius: 14px 14px 0 0; box-shadow: 0 -4px 16px rgba(0,0,0,.18); z-index: 5; transition: max-height .2s ease; }
+  .panel.open { max-height: 55%; }
+  .grab { display: block; border: 0; background: none; width: 100%; padding: 8px 0 0; cursor: pointer; }
+  .grab::before { content: ""; display: block; width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 0 auto; }
+  .basemap, .scale { bottom: 140px; }
+  .toasts { top: auto; bottom: 140px; left: 10px; right: 10px; max-width: none; }
+}
+@media (prefers-reduced-motion: reduce) { .panel { transition: none; } }
+@media (max-width: 760px) { .stage.phone .app { width: 100%; } }
+</style>
+</head>
+<body>
+
+<div class="proto">
+  <div class="proto-bar">
+    <h1>Karten-Editor</h1>
+    <span class="proto-tag">Prototyp</span>
+    <span class="seg-label">Rolle
+      <span class="seg" id="roles"><button type="button" data-role="reader">Leser</button><button type="button" data-role="planner">Planer</button><button type="button" data-role="admin">Admin</button></span></span>
+    <span class="seg-label">Ansicht
+      <span class="seg" id="views"><button type="button" data-view="desktop">Desktop</button><button type="button" data-view="phone">Handy</button></span></span>
+  </div>
+
+  <div class="stage" id="stage">
+    <div class="app" id="app">
+      <nav class="crumb" aria-label="Breadcrumb">
+        <select id="plan" aria-label="Planung"><option value="0">Ist-Zustand</option><option value="7">Ausbau Bühl</option></select>
+        <span class="sep">›</span><span class="here">Karte</span>
+        <span class="user" id="user"></span>
+      </nav>
+      <div class="work">
+        <div class="mapwrap" id="mapwrap">
+          <svg class="map" id="map" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Karte mit Schächten und Trassen"></svg>
+          <div class="tools" id="tools" role="toolbar" aria-label="Werkzeuge"></div>
+          <div class="hint" id="hint"></div>
+          <div class="basemap"><span class="seg" id="bases"><button type="button" aria-pressed="true">Landeskarte</button><button type="button" aria-pressed="false">Luftbild</button></span></div>
+          <div class="vmenu" id="vmenu" hidden><button type="button" id="vremove">Punkt entfernen</button></div>
+          <div class="toasts" id="toasts" aria-live="polite"></div>
+        </div>
+        <aside class="panel" id="panel" aria-label="Eigenschaften">
+          <button class="grab" id="grab" type="button" aria-label="Blatt auf- oder zuklappen"></button>
+          <div id="changes"></div>
+          <div id="pbody" class="pbody"></div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <div class="explain">
+    <div><h3>Ausprobieren</h3><ul>
+      <li>Schacht anklicken, dann den ausgewählten Schacht ziehen: die Trassen-Enden folgen.</li>
+      <li>Trasse anklicken: Knickpunkte ziehen, am halben Punkt ziehen fügt einen ein, Klick auf einen Punkt entfernt ihn.</li>
+      <li><em>Trasse ziehen</em>: Start-Schacht, Knickpunkte, End-Schacht. Ohne End-Schacht: „Letzten Punkt als neuen Schacht“.</li>
+      <li>Kabel: im Panel einer Trasse oder eines Schachts antippen oder suchen; „Weg bearbeiten“ hängt grüne Trassen (+) an oder nimmt ein Ende (−) weg. <em>Kabel einziehen</em> legt ein neues an.</li>
+      <li>Alles sammelt sich oben im Panel; einzeln rückgängig machen oder alles speichern. K-1001 an einem Ende kürzen und speichern zeigt, wie der Server verweigert.</li>
+    </ul></div>
+    <div><h3>Im Prototyp weggelassen</h3><ul>
+      <li>Zoomen und Verschieben der Karte; die Karte ist eine Skizze statt swisstopo.</li>
+      <li>Position eintippen, Gerätestandort, Verlauf aus GPX/GeoJSON (nur angedeutet).</li>
+      <li>Rückfrage bei einem Trassen-Ende weiter als 10 m vom Schacht.</li>
+    </ul></div>
+  </div>
+</div>
+
+<script>
+const ICONS = {"spleissschacht": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\" width=\"100\" height=\"100\"><circle cx=\"50\" cy=\"50\" r=\"44\" fill=\"#0d47a1\" stroke=\"#ffffff\" stroke-width=\"6\"/><line x1=\"10\" y1=\"50\" x2=\"90\" y2=\"50\" stroke=\"#ffffff\" stroke-width=\"8\" stroke-linecap=\"round\"/><rect x=\"26\" y=\"34\" width=\"48\" height=\"32\" rx=\"16\" fill=\"#ffffff\"/><rect x=\"36\" y=\"44\" width=\"28\" height=\"12\" rx=\"6\" fill=\"#0d47a1\"/></svg>", "durchgangsschacht": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\" width=\"100\" height=\"100\"><circle cx=\"50\" cy=\"50\" r=\"41\" fill=\"#ffffff\" stroke=\"#0d47a1\" stroke-width=\"12\"/><line x1=\"4\" y1=\"50\" x2=\"96\" y2=\"50\" stroke=\"#0d47a1\" stroke-width=\"12\" stroke-linecap=\"round\"/></svg>", "bep": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\" width=\"100\" height=\"100\"><path d=\"M 50,5 L 95,44 L 86,44 L 86,94 L 14,94 L 14,44 L 5,44 Z\" fill=\"#1b5e20\" stroke=\"#ffffff\" stroke-width=\"5\" stroke-linejoin=\"round\"/><rect x=\"36\" y=\"54\" width=\"28\" height=\"30\" rx=\"4\" fill=\"#ffffff\"/><circle cx=\"50\" cy=\"69\" r=\"7\" fill=\"#1b5e20\"/></svg>", "rack": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\" width=\"100\" height=\"100\"><rect x=\"5\" y=\"17\" width=\"90\" height=\"66\" rx=\"8\" fill=\"#6a1b9a\" stroke=\"#ffffff\" stroke-width=\"5\"/><g fill=\"#ffffff\"><rect x=\"18\" y=\"32\" width=\"12\" height=\"12\" rx=\"2\"/><rect x=\"37\" y=\"32\" width=\"12\" height=\"12\" rx=\"2\"/><rect x=\"56\" y=\"32\" width=\"12\" height=\"12\" rx=\"2\"/><rect x=\"75\" y=\"32\" width=\"8\" height=\"12\" rx=\"2\"/><rect x=\"18\" y=\"56\" width=\"12\" height=\"12\" rx=\"2\"/><rect x=\"37\" y=\"56\" width=\"12\" height=\"12\" rx=\"2\"/><rect x=\"56\" y=\"56\" width=\"12\" height=\"12\" rx=\"2\"/><rect x=\"75\" y=\"56\" width=\"8\" height=\"12\" rx=\"2\"/></g></svg>"};
+const TYPES = [
+  { id: 'spleiss', name: 'Spleissschacht', icon: 'spleissschacht' },
+  { id: 'durchgang', name: 'Durchgangsschacht', icon: 'durchgangsschacht' },
+  { id: 'bep', name: 'BEP', icon: 'bep' },
+  { id: 'rack', name: 'Rack', icon: 'rack' },
+];
+const OWNERS = ['Gemeinde Turbenthal', 'Elektrizitätswerk Turbenthal', 'Privat'];
+const LAGE = ['genau', 'ungenau', 'unbekannt'];
+const iconSrc = (typeId) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(ICONS[TYPES.find((t) => t.id === typeId).icon]);
+const M_PER_UNIT = 0.25;            // map units to metres
+const SNAP = 30;                    // grab radius for Schächte, in screen px (coarse on purpose)
+
+let nextTmp = 1;
+const tmpId = (p) => `${p}-neu-${nextTmp++}`;
+const clone = (o) => JSON.parse(JSON.stringify(o));
+
+let saved = {
+  schaechte: [
+    { id: 's1', name: 'Zentrale Berg', typ: 'rack', owner: OWNERS[1], lage: 'genau', pos: { x: 110, y: 590 } },
+    { id: 's2', name: 'Berg 1654', typ: 'spleiss', owner: OWNERS[0], lage: 'ungenau', pos: { x: 250, y: 500 } },
+    { id: 's3', name: 'Berg 925', typ: 'durchgang', owner: OWNERS[0], lage: 'ungenau', pos: { x: 420, y: 430 } },
+    { id: 's4', name: 'Bühl 985', typ: 'spleiss', owner: OWNERS[0], lage: 'genau', pos: { x: 600, y: 300 } },
+    { id: 's5', name: 'Berghof 1061', typ: 'bep', owner: OWNERS[2], lage: 'ungenau', pos: { x: 800, y: 210 } },
+    { id: 's6', name: 'Bühlstrasse 12', typ: 'bep', owner: OWNERS[2], lage: 'unbekannt', pos: { x: 720, y: 470 } },
+    { id: 's7', name: 'Bühl Nord', typ: 'durchgang', owner: OWNERS[0], lage: 'unbekannt', pos: null },
+    { id: 's8', name: 'Hofstrasse 3', typ: 'bep', owner: OWNERS[2], lage: 'unbekannt', pos: null },
+  ],
+  ducts: [
+    { id: 't1', a: 's1', z: 's2', pts: [], desc: '', owner: OWNERS[1], lk: true, lage: 'genau', width: 400 },
+    { id: 't2', a: 's2', z: 's3', pts: [{ x: 320, y: 500 }, { x: 370, y: 455 }], desc: '', owner: OWNERS[0], lk: true, lage: 'ungenau', width: 300 },
+    { id: 't3', a: 's3', z: 's4', pts: [{ x: 480, y: 420 }, { x: 545, y: 345 }], desc: 'Querung Bühlbach', owner: OWNERS[0], lk: true, lage: 'ungenau', width: 300 },
+    { id: 't4', a: 's4', z: 's5', pts: [{ x: 700, y: 290 }, { x: 745, y: 230 }], desc: '', owner: OWNERS[2], lk: false, lage: 'ungenau', width: 150 },
+    { id: 't5', a: 's4', z: 's6', pts: [{ x: 650, y: 380 }], desc: '', owner: OWNERS[2], lk: false, lage: 'unbekannt', width: 150 },
+  ],
+  // a cable is its path: ducts in order, from the Schacht `from`; `ports`: port sides it is attached to
+  cables: [
+    { id: 'k1', name: 'K-1001 Zentrale – Bühl', bundles: 4, fibers: 12, from: 's1', path: ['t1', 't2', 't3'], ports: 6 },
+    { id: 'k2', name: 'K-1002 Berghof', bundles: 2, fibers: 12, from: 's1', path: ['t1', 't2', 't3', 't4'], ports: 4 },
+    { id: 'k3', name: 'K-1003 Berg', bundles: 1, fibers: 12, from: 's1', path: ['t1', 't2'], ports: 2 },
+    { id: 'k4', name: 'K-1004 Reserve', bundles: 1, fibers: 12, from: 's1', path: ['t1'], ports: 0 },
+  ],
+};
+let cur = clone(saved);
+const ui = { cableEdit: false, role: 'planner', view: 'desktop', tool: 'select', sel: null, draw: null, placing: null, drag: null, vertex: null, changesOpen: false, sheetOpen: false, flagLage: null };
+
+const $ = (id) => document.getElementById(id);
+const svg = $('map');
+const S = (id) => cur.schaechte.find((s) => s.id === id);
+const D = (id) => cur.ducts.find((d) => d.id === id);
+const K = (id) => cur.cables.find((k) => k.id === id);
+const cablesIn = (did) => live(cur.cables).filter((k) => k.path.includes(did));
+/* the Schächte along a cable's path, from its start */
+function seqOf(k) {
+  if (!k.path.length) return [];
+  const out = [k.from];
+  for (const did of k.path) { const d = D(did); if (!d) break; out.push(d.a === out[out.length - 1] ? d.z : d.a); }
+  return out;
+}
+const cablesEndingAt = (sid) => live(cur.cables).filter((k) => { const q = seqOf(k); return q.length && (q[0] === sid || q[q.length - 1] === sid); });
+const cableLength = (k) => k.path.reduce((l, did) => l + (D(did) ? lengthM(D(did)) : 0), 0);
+const OBJ = (kind, id) => kind === 's' ? S(id) : kind === 'd' ? D(id) : K(id);
+const SAVED = (kind) => kind === 's' ? saved.schaechte : kind === 'd' ? saved.ducts : saved.cables;
+const live = (list) => list.filter((o) => !o.deleted);
+const canEdit = () => ui.role !== 'reader';
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const lv95 = (p) => `${(2706840 + p.x * M_PER_UNIT).toFixed(1)} / ${(1257320 - p.y * M_PER_UNIT).toFixed(1)}`;
+const ductName = (d) => d.desc || `${S(d.a)?.name ?? '?'} – ${S(d.z)?.name ?? '?'}`;
+const linePts = (d) => [S(d.a).pos, ...d.pts, S(d.z).pos];
+const lengthM = (d) => { const p = linePts(d); let l = 0; for (let i = 1; i < p.length; i++) l += Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y); return Math.round(l * M_PER_UNIT); };
+const ductsAt = (sid) => live(cur.ducts).filter((d) => d.a === sid || d.z === sid);
+
+/* ---------- changes: what differs from the saved state ---------- */
+function changes() {
+  const out = [];
+  for (const s of cur.schaechte) {
+    const b = saved.schaechte.find((x) => x.id === s.id);
+    if (!b) { if (!s.deleted) out.push({ kind: 's', id: s.id, text: `Neuer Schacht „${s.name}“` }); continue; }
+    if (s.deleted) { out.push({ kind: 's', id: s.id, text: `Schacht „${b.name}“ löschen` }); continue; }
+    const what = [];
+    if (JSON.stringify(s.pos) !== JSON.stringify(b.pos)) what.push(b.pos ? 'verschoben' : 'Position gesetzt');
+    const f = [['name', 'Name'], ['typ', 'Typ'], ['owner', 'Eigentümer'], ['lage', 'Lagebestimmung']].filter(([k]) => s[k] !== b[k]).map(([, l]) => l);
+    if (f.length) what.push(f.join(', ') + ' geändert');
+    if (what.length) out.push({ kind: 's', id: s.id, text: `Schacht „${s.name}“: ${what.join('; ')}` });
+  }
+  for (const d of cur.ducts) {
+    const b = saved.ducts.find((x) => x.id === d.id);
+    if (!b) { if (!d.deleted) out.push({ kind: 'd', id: d.id, text: `Neue Trasse ${ductName(d)}` }); continue; }
+    if (d.deleted) { out.push({ kind: 'd', id: d.id, text: `Trasse ${ductName(b)} löschen` }); continue; }
+    const what = [];
+    if (JSON.stringify(d.pts) !== JSON.stringify(b.pts)) what.push('Verlauf geändert');
+    const f = [['a', 'Schacht A'], ['z', 'Schacht Z'], ['desc', 'Beschreibung'], ['owner', 'Eigentümer'], ['lk', 'Leitungskataster'], ['lage', 'Lagebestimmung'], ['width', 'Breite']].filter(([k]) => d[k] !== b[k]).map(([, l]) => l);
+    if (f.length) what.push(f.join(', ') + ' geändert');
+    if (what.length) out.push({ kind: 'd', id: d.id, text: `Trasse ${ductName(d)}: ${what.join('; ')}` });
+  }
+  for (const k of cur.cables) {
+    const b = saved.cables.find((x) => x.id === k.id);
+    const problem = !k.name.trim() ? 'ohne Namen' : !k.path.length ? 'ohne Weg' : '';
+    if (!b) { if (!k.deleted) out.push({ kind: 'k', id: k.id, text: `Neues Kabel ${k.name.trim() ? `„${k.name}“` : ''}`, problem }); continue; }
+    if (k.deleted) { out.push({ kind: 'k', id: k.id, text: `Kabel „${b.name}“ löschen` }); continue; }
+    const what = [];
+    if (JSON.stringify(k.path) !== JSON.stringify(b.path) || k.from !== b.from) what.push('Weg geändert');
+    const f = [['name', 'Name'], ['bundles', 'Bündel'], ['fibers', 'Fasern']].filter(([x]) => k[x] !== b[x]).map(([, l]) => l);
+    if (f.length) what.push(f.join(', ') + ' geändert');
+    if (what.length) out.push({ kind: 'k', id: k.id, text: `Kabel „${k.name}“: ${what.join('; ')}`, problem });
+  }
+  return out;
+}
+const isChanged = (kind, id) => changes().some((c) => c.kind === kind && c.id === id);
+function dropDucts(ids) {
+  for (const k of cur.cables) {
+    const i = k.path.findIndex((did) => ids.includes(did));
+    if (i >= 0) { k.path = k.path.slice(0, i); toast(`Weg von „${k.name || 'neues Kabel'}“ vor der verworfenen Trasse gekürzt`, 'info'); }
+  }
+}
+function revert(kind, id) {
+  if (kind === 'k') {
+    const b = saved.cables.find((x) => x.id === id);
+    if (!b) cur.cables = cur.cables.filter((k) => k.id !== id);
+    else { const k = K(id); Object.keys(k).forEach((x) => delete k[x]); Object.assign(k, clone(b)); }
+    if (ui.sel?.kind === 'k' && ui.sel.id === id && !K(id)) { ui.sel = null; ui.cableEdit = false; }
+    renderAll(); return;
+  }
+  if (kind === 's') {
+    const b = saved.schaechte.find((x) => x.id === id);
+    if (!b) {
+      const dropped = cur.ducts.filter((d) => d.a === id || d.z === id);
+      dropDucts(dropped.map((d) => d.id));
+      cur.ducts = cur.ducts.filter((d) => !dropped.includes(d));
+      cur.schaechte = cur.schaechte.filter((s) => s.id !== id);
+      if (dropped.length) toast(`Mit dem Schacht ${dropped.length === 1 ? 'auch die neue Trasse' : `auch ${dropped.length} neue Trassen`} verworfen`, 'info');
+    } else {
+      if (ductsAt(id).some((d) => !saved.ducts.find((x) => x.id === d.id)) && !b) return;
+      Object.assign(S(id), clone(b)); delete S(id).deleted;
+    }
+  } else {
+    const b = saved.ducts.find((x) => x.id === id);
+    if (!b) { dropDucts([id]); cur.ducts = cur.ducts.filter((d) => d.id !== id); }
+    else { const d = D(id); Object.keys(d).forEach((k) => delete d[k]); Object.assign(d, clone(b)); }
+  }
+  if (ui.sel && !OBJ(ui.sel.kind, ui.sel.id)) ui.sel = null;
+  renderAll();
+}
+
+/* ---------- map ---------- */
+function toSvg(evt) {
+  const p = svg.createSVGPoint(); p.x = evt.clientX; p.y = evt.clientY;
+  const q = p.matrixTransform(svg.getScreenCTM().inverse()); return { x: q.x, y: q.y };
+}
+const unitsPerPx = () => 1 / svg.getScreenCTM().a;
+
+function background() {
+  return `
+  <rect x="-600" y="-600" width="2200" height="1900" fill="var(--map-land)"/>
+  <path d="M-50 80 L260 40 L330 170 L120 230 Z M640 520 L980 470 L1040 760 L700 760 Z" fill="var(--map-field)"/>
+  <path d="M760 20 C820 60 900 40 1050 90 L1050 -50 L700 -50 Z M-60 640 C40 620 30 720 -60 760 Z" fill="var(--map-forest)"/>
+  <path d="M520 -40 C560 120 470 230 540 360 S700 520 640 760" fill="none" stroke="var(--map-water)" stroke-width="16" stroke-linecap="round"/>
+  <path d="M-50 560 C200 540 300 470 460 450 S780 350 1050 330" fill="none" stroke="var(--map-road-edge)" stroke-width="26"/>
+  <path d="M-50 560 C200 540 300 470 460 450 S780 350 1050 330" fill="none" stroke="var(--map-road)" stroke-width="20"/>
+  <path d="M600 300 L640 120 L700 -40 M420 430 L380 760" fill="none" stroke="var(--map-road-edge)" stroke-width="16"/>
+  <path d="M600 300 L640 120 L700 -40 M420 430 L380 760" fill="none" stroke="var(--map-road)" stroke-width="11"/>
+  <g fill="var(--map-build)">
+    <rect x="70" y="610" width="60" height="38" rx="2"/><rect x="820" y="170" width="54" height="40" rx="2" transform="rotate(-12 847 190)"/>
+    <rect x="745" y="480" width="46" height="34" rx="2"/><rect x="455" y="500" width="40" height="30" rx="2"/><rect x="660" y="190" width="34" height="28" rx="2"/>
+    <rect x="300" y="380" width="44" height="30" rx="2" transform="rotate(8 322 395)"/>
+  </g>
+  <text x="690" y="80" font-size="13" fill="var(--muted)" font-style="italic">Bühl</text>
+  <text x="180" y="420" font-size="13" fill="var(--muted)" font-style="italic">Berg</text>`;
+}
+
+const mid = (pts) => { let best = 0, bi = 0; for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y); if (l > best) { best = l; bi = i; } } return { x: (pts[bi].x + pts[bi - 1].x) / 2, y: (pts[bi].y + pts[bi - 1].y) / 2 }; };
+const badge = (m, sign, color, did, u) => `<g data-kind="duct" data-id="${did}" style="cursor:pointer"><circle cx="${m.x}" cy="${m.y}" r="${10 * u}" fill="${color}" stroke="var(--surface)" stroke-width="${2 * u}"/><text x="${m.x}" y="${m.y + 5 * u}" text-anchor="middle" font-size="${15 * u}" font-weight="700" fill="#fff">${sign}</text></g>`;
+function renderMap() {
+  const sel = ui.sel, ed = canEdit(), u = unitsPerPx();
+  const pathOf = (pts) => 'M' + pts.map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' L');
+  let h = background();
+  const selCable = sel?.kind === 'k' ? K(sel.id) : null;
+  const onPath = selCable ? new Set(selCable.path) : null;
+  // ducts
+  for (const d of live(cur.ducts)) {
+    const a = S(d.a), z = S(d.z);
+    if (!a?.pos || !z?.pos) continue;
+    const pts = linePts(d), changed = isChanged('d', d.id) || isChanged('s', d.a) || isChanged('s', d.z);
+    const isSel = sel?.kind === 'd' && sel.id === d.id;
+    if (isSel) h += `<path d="${pathOf(pts)}" fill="none" stroke="var(--accent)" stroke-width="${11 * u}" stroke-linecap="round" stroke-linejoin="round" opacity=".35"/>`;
+    if (onPath?.has(d.id)) h += `<path d="${pathOf(pts)}" fill="none" stroke="var(--accent)" stroke-width="${12 * u}" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/>`;
+    h += `<path d="${pathOf(pts)}" fill="none" stroke="${changed ? 'var(--warn)' : 'var(--duct)'}" stroke-width="${(isSel ? 5 : 4) * u}" stroke-linecap="round" stroke-linejoin="round" opacity="${onPath && !onPath.has(d.id) ? .35 : 1}"/>`;
+    h += `<path d="${pathOf(pts)}" fill="none" stroke="transparent" stroke-width="${24 * u}" data-kind="duct" data-id="${d.id}" style="cursor:pointer"/>`;
+  }
+  // editing a cable's path: candidates (+) and removable ends (−)
+  if (selCable && ui.cableEdit && ed) {
+    const q = seqOf(selCable), ends = q.length ? [q[0], q[q.length - 1]] : [];
+    for (const d of live(cur.ducts)) {
+      if (!S(d.a)?.pos || !S(d.z)?.pos) continue;
+      const pts = linePts(d), m = mid(pts);
+      const last = selCable.path.length ? [selCable.path[0], selCable.path[selCable.path.length - 1]] : [];
+      if (selCable.path.includes(d.id)) {
+        if (last.includes(d.id)) h += badge(m, '−', 'var(--danger)', d.id, u);
+      } else if (!selCable.path.length || ends.includes(d.a) || ends.includes(d.z)) {
+        h += `<path d="${pathOf(pts)}" fill="none" stroke="var(--ok)" stroke-width="${4 * u}" stroke-dasharray="${8 * u} ${6 * u}" stroke-linecap="round" pointer-events="none"/>`;
+        h += badge(m, '+', 'var(--ok)', d.id, u);
+      }
+    }
+  }
+  if (selCable) {
+    const q = seqOf(selCable);
+    if (q.length) [[q[0], 'A'], [q[q.length - 1], 'Z']].forEach(([sid, l]) => { const p = S(sid).pos; if (p) h += `<g transform="translate(${p.x - 20 * u} ${p.y - 22 * u})" pointer-events="none"><circle r="${8 * u}" fill="var(--accent)"/><text text-anchor="middle" y="${4 * u}" font-size="${11 * u}" font-weight="700" fill="var(--accent-fg)">${l}</text></g>`; });
+  }
+  // drawing in progress
+  if (ui.draw?.a) {
+    const pts = [S(ui.draw.a).pos, ...ui.draw.pts];
+    h += `<path d="${pathOf(pts)}" fill="none" stroke="var(--warn)" stroke-width="${4 * u}" stroke-linecap="round" stroke-linejoin="round"/>`;
+    if (ui.draw.cursor) h += `<path d="${pathOf([pts[pts.length - 1], ui.draw.cursor])}" fill="none" stroke="var(--warn)" stroke-width="${2.5 * u}" stroke-dasharray="${7 * u} ${6 * u}"/>`;
+    for (const p of ui.draw.pts) h += `<circle cx="${p.x}" cy="${p.y}" r="${5 * u}" fill="var(--surface)" stroke="var(--warn)" stroke-width="${2.5 * u}"/>`;
+  }
+  // Schächte
+  const r = 12 * u, grab = SNAP * u;
+  for (const s of live(cur.schaechte)) {
+    if (!s.pos) continue;
+    const isSel = sel?.kind === 's' && sel.id === s.id, changed = isChanged('s', s.id);
+    const lx = s.pos.x + r + 4 * u, ly = s.pos.y + 4 * u;
+    h += `<g data-kind="schacht" data-id="${s.id}" style="cursor:${isSel && ed ? 'move' : 'pointer'}">`;
+    h += `<circle cx="${s.pos.x}" cy="${s.pos.y}" r="${grab}" fill="transparent"/>`;
+    if (isSel) h += `<circle cx="${s.pos.x}" cy="${s.pos.y}" r="${r + 6 * u}" fill="none" stroke="var(--accent)" stroke-width="${3 * u}"/>`;
+    if (changed) h += `<circle cx="${s.pos.x}" cy="${s.pos.y}" r="${r + 2.5 * u}" fill="none" stroke="var(--warn)" stroke-width="${3 * u}"/>`;
+    h += `<image href="${iconSrc(s.typ)}" x="${s.pos.x - r}" y="${s.pos.y - r}" width="${2 * r}" height="${2 * r}"/>`;
+    const w = (s.name.length * 6.6 + 9) * u;
+    h += `<rect x="${lx - 3 * u}" y="${ly - 12 * u}" width="${w}" height="${16 * u}" rx="${3 * u}" fill="var(--label-bg)"/><text x="${lx + u}" y="${ly}" font-size="${11.5 * u}" font-weight="600" fill="var(--label-fg)">${esc(s.name)}</text>`;
+    h += `</g>`;
+  }
+  // handles of the selected duct
+  if (sel?.kind === 'd' && ed) {
+    const d = D(sel.id);
+    if (d && !d.deleted) {
+      const pts = linePts(d);
+      for (let i = 0; i < pts.length - 1; i++) {
+        const m = { x: (pts[i].x + pts[i + 1].x) / 2, y: (pts[i].y + pts[i + 1].y) / 2 };
+        h += `<circle cx="${m.x}" cy="${m.y}" r="${6 * u}" fill="var(--surface)" stroke="var(--accent)" stroke-width="${2 * u}" opacity=".75" data-kind="mid" data-i="${i}" style="cursor:copy"/>`;
+      }
+      d.pts.forEach((p, i) => {
+        const on = ui.vertex === i;
+        h += `<circle cx="${p.x}" cy="${p.y}" r="${(on ? 9 : 7.5) * u}" fill="${on ? 'var(--accent)' : 'var(--surface)'}" stroke="var(--accent)" stroke-width="${2.5 * u}" data-kind="vertex" data-i="${i}" style="cursor:grab"/>`;
+      });
+    }
+  }
+  svg.innerHTML = h;
+  placeVertexMenu();
+}
+
+function placeVertexMenu() {
+  const m = $('vmenu'), d = ui.sel?.kind === 'd' ? D(ui.sel.id) : null;
+  if (ui.vertex == null || !d || !d.pts[ui.vertex]) { m.hidden = true; return; }
+  const p = d.pts[ui.vertex], ctm = svg.getScreenCTM(), box = $('mapwrap').getBoundingClientRect();
+  m.style.left = (p.x * ctm.a + ctm.e - box.left + 14) + 'px';
+  m.style.top = (p.y * ctm.d + ctm.f - box.top - 16) + 'px';
+  m.hidden = false;
+}
+
+/* ---------- pointer handling on the map ---------- */
+svg.addEventListener('pointerdown', (e) => {
+  const t = e.target.closest('[data-kind]'), p = toSvg(e);
+  ui.drag = { start: p, sx: e.clientX, sy: e.clientY, moved: false, kind: t?.dataset.kind ?? 'bg', id: t?.dataset.id, i: t ? +t.dataset.i : null };
+  svg.setPointerCapture(e.pointerId);
+  if (ui.drag.kind === 'mid' && canEdit()) {           // pulling a mid handle inserts a vertex
+    const d = D(ui.sel.id); d.pts.splice(ui.drag.i, 0, { ...p }); ui.drag.kind = 'vertex'; ui.drag.i = ui.drag.i; ui.vertex = null;
+    renderAll();
+  }
+});
+svg.addEventListener('pointermove', (e) => {
+  const p = toSvg(e);
+  if (ui.draw?.a) { ui.draw.cursor = p; if (!ui.drag) { renderMap(); return; } }
+  const g = ui.drag; if (!g) return;
+  if (!g.moved && Math.hypot(e.clientX - g.sx, e.clientY - g.sy) > 5) g.moved = true;
+  if (!g.moved || !canEdit()) return;
+  if (g.kind === 'schacht' && ui.tool === 'select' && ui.sel?.kind === 's' && ui.sel.id === g.id) {
+    S(g.id).pos = { x: p.x, y: p.y }; ui.flagLage = g.id; renderMap(); updatePos(); renderChanges();
+  } else if (g.kind === 'vertex' && ui.sel?.kind === 'd') {
+    D(ui.sel.id).pts[g.i] = { x: p.x, y: p.y }; ui.vertex = null; renderMap(); renderChanges(); updateLength();
+  }
+});
+svg.addEventListener('pointerup', (e) => {
+  const g = ui.drag; ui.drag = null; if (!g) return;
+  if (g.moved) { if (g.kind === 'schacht' || g.kind === 'vertex') renderAll(); return; }
+  click(g, toSvg(e));
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cancelTool(); });
+
+function click(g, p) {
+  const ed = canEdit();
+  if (ui.placing && ed) {                                  // a Schacht without position gets one
+    S(ui.placing).pos = p; ui.sel = { kind: 's', id: ui.placing }; ui.placing = null; ui.flagLage = ui.sel.id; renderAll(); return;
+  }
+  if (ui.tool === 'schacht' && ed) {
+    if (g.kind === 'schacht') { select('s', g.id); return; }
+    const s = { id: tmpId('s'), name: `Neuer Schacht ${nextTmp - 1}`, typ: 'spleiss', owner: OWNERS[0], lage: 'ungenau', pos: p };
+    cur.schaechte.push(s); ui.tool = 'select'; select('s', s.id, true); return;
+  }
+  if (ui.tool === 'duct' && ed) {
+    if (!ui.draw.a) { if (g.kind === 'schacht') { ui.draw.a = g.id; renderAll(); } return; }
+    if (g.kind === 'schacht') { if (g.id !== ui.draw.a) finishDuct(g.id); return; }
+    ui.draw.pts.push(p); renderAll(); return;
+  }
+  if (ui.cableEdit && ui.sel?.kind === 'k' && ed) { if (g.kind === 'duct') toggleCableDuct(K(ui.sel.id), g.id, p); return; }
+  if (g.kind === 'schacht') select('s', g.id);
+  else if (g.kind === 'duct') select('d', g.id);
+  else if (g.kind === 'vertex') { ui.vertex = ui.vertex === g.i ? null : g.i; renderMap(); }
+  else { ui.sel = null; ui.vertex = null; renderAll(); }
+}
+function select(kind, id, open = true) { ui.sel = { kind, id }; ui.vertex = null; ui.cableEdit = false; if (open) ui.sheetOpen = true; renderAll(); }
+$('vremove').addEventListener('click', () => { const d = D(ui.sel.id); d.pts.splice(ui.vertex, 1); ui.vertex = null; renderAll(); });
+svg.addEventListener('contextmenu', (e) => {
+  const t = e.target.closest('[data-kind="vertex"]'); if (!t || !canEdit()) return;
+  e.preventDefault(); D(ui.sel.id).pts.splice(+t.dataset.i, 1); ui.vertex = null; renderAll();
+});
+
+function toggleCableDuct(k, did, p) {
+  const d = D(did), q = seqOf(k);
+  if (!k.path.length) { k.path = [did]; k.from = d.a; renderAll(); return; }
+  const first = q[0], last = q[q.length - 1];
+  if (k.path.includes(did)) {                       // only the first or last segment comes off
+    if (did === k.path[k.path.length - 1]) k.path.pop();
+    else if (did === k.path[0]) { k.from = q[1]; k.path.shift(); }
+    else return;
+    renderAll(); return;
+  }
+  const atLast = d.a === last || d.z === last, atFirst = d.a === first || d.z === first;
+  // a duct fitting both ends (a ring): the end nearer to the tap
+  const near = (sid) => Math.hypot(S(sid).pos.x - p.x, S(sid).pos.y - p.y);
+  if (atLast && (!atFirst || near(last) <= near(first))) k.path.push(did);
+  else if (atFirst) { k.path.unshift(did); k.from = d.a === first ? d.z : d.a; }
+  else return;
+  renderAll();
+}
+function finishDuct(z, pts = ui.draw.pts) {
+  const d = { id: tmpId('t'), a: ui.draw.a, z, pts: pts.map((p) => ({ ...p })), desc: '', owner: OWNERS[0], lk: false, lage: 'ungenau', width: 150 };
+  cur.ducts.push(d); ui.draw = null; ui.tool = 'select'; select('d', d.id);
+}
+function lastPointAsSchacht() {
+  const p = ui.draw.pts.pop();
+  const s = { id: tmpId('s'), name: `Neuer Schacht ${nextTmp - 1}`, typ: 'spleiss', owner: OWNERS[0], lage: 'ungenau', pos: p };
+  cur.schaechte.push(s); finishDuct(s.id);
+}
+function cancelTool() { ui.cableEdit = false; ui.tool = 'select'; ui.draw = null; ui.placing = null; ui.vertex = null; renderAll(); }
+
+/* ---------- tools and hint line ---------- */
+const TOOL_ICONS = {
+  select: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1l10 7-4.5 1L11 14l-2 1-2.3-5L3 13z" fill="currentColor"/></svg>',
+  schacht: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 5v6M5 8h6" stroke="currentColor" stroke-width="2"/></svg>',
+  duct: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="13" r="2" fill="currentColor"/><circle cx="13" cy="3" r="2" fill="currentColor"/><path d="M3 13L7 8 9 9 13 3" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+  cable: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 11h6l3-6h5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2l3 3-3 3" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+};
+function renderTools() {
+  const t = $('tools');
+  if (!canEdit()) { t.hidden = true; return; }
+  t.hidden = false;
+  t.innerHTML = [['select', 'Auswählen'], ['schacht', 'Schacht setzen'], ['duct', 'Trasse ziehen'], ['cable', 'Kabel einziehen']].map(([k, l]) =>
+    `<button type="button" data-tool="${k}" aria-pressed="${ui.tool === k}" title="${l}" aria-label="${l}">${TOOL_ICONS[k]}<span>${l}</span></button>`).join('');
+}
+$('tools').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tool]'); if (!b) return;
+  if (b.dataset.tool === 'cable') { newCable(); return; }
+  ui.tool = b.dataset.tool; ui.placing = null; ui.vertex = null; ui.cableEdit = false;
+  ui.draw = ui.tool === 'duct' ? { a: null, pts: [], cursor: null } : null;
+  if (ui.tool !== 'select') { ui.sel = null; ui.sheetOpen = true; }
+  renderAll();
+});
+function newCable() {
+  const k = { id: tmpId('k'), name: '', bundles: 1, fibers: 12, from: null, path: [], ports: 0 };
+  cur.cables.push(k); ui.tool = 'select'; ui.draw = null; ui.placing = null;
+  select('k', k.id); ui.cableEdit = true; renderAll();
+}
+function renderHint() {
+  const h = $('hint'); let msg = '', btns = '';
+  if (ui.cableEdit && ui.sel?.kind === 'k') {
+    const k = K(ui.sel.id);
+    msg = k.path.length ? 'Tippe auf eine grüne Trasse (+), um den Weg zu verlängern, oder auf ein Ende (−), um es wegzunehmen.' : 'Tippe auf die Trasse, mit der das Kabel beginnt.';
+    btns = `<button type="button" class="primary" data-h="done">Fertig</button>`;
+  }
+  if (ui.placing) { msg = `Tippe auf die Karte, um „${esc(S(ui.placing).name)}“ zu setzen.`; btns = `<button type="button" data-h="cancel">Abbrechen</button>`; }
+  else if (ui.tool === 'schacht') { msg = 'Tippe auf die Karte, um einen neuen Schacht zu setzen.'; btns = `<button type="button" data-h="cancel">Abbrechen</button>`; }
+  else if (ui.tool === 'duct') {
+    if (!ui.draw.a) msg = 'Tippe auf den Schacht, bei dem die Trasse beginnt.';
+    else msg = ui.draw.pts.length ? 'Weitere Knickpunkte setzen oder auf den Schacht tippen, bei dem sie endet.' : 'Knickpunkte setzen oder gleich auf den Schacht tippen, bei dem sie endet.';
+    if (ui.draw.pts.length) btns += `<button type="button" data-h="undo">Letzten Punkt entfernen</button><button type="button" class="primary" data-h="newend">Letzten Punkt als neuen Schacht</button>`;
+    btns += `<button type="button" data-h="cancel">Abbrechen</button>`;
+  }
+  h.innerHTML = msg ? `<span class="msg">${msg}</span>${btns}` : '';
+}
+$('hint').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-h]'); if (!b) return;
+  if (b.dataset.h === 'cancel') cancelTool();
+  if (b.dataset.h === 'done') { ui.cableEdit = false; renderAll(); }
+  if (b.dataset.h === 'undo') { ui.draw.pts.pop(); renderAll(); }
+  if (b.dataset.h === 'newend') lastPointAsSchacht();
+});
+
+/* ---------- changes bar ---------- */
+function renderChanges() {
+  const c = changes(), el = $('changes');
+  if (!c.length || !canEdit()) { el.innerHTML = ''; return; }
+  const plan = $('plan').value !== '0';
+  el.innerHTML = `<div class="changes">
+    <div class="changes-head"><strong>${c.length} ungespeicherte ${c.length === 1 ? 'Änderung' : 'Änderungen'}</strong>
+      <button type="button" class="toggle" data-c="toggle" aria-expanded="${ui.changesOpen}">${ui.changesOpen ? 'Ausblenden' : 'Anzeigen'}</button></div>
+    ${c.some((x) => x.problem) ? `<div>Speichern geht erst, wenn ${c.filter((x) => x.problem).map((x) => `${esc(x.text.trim())} (${x.problem})`).join(', ')} vervollständigt oder verworfen ist.</div>` : ''}
+    ${ui.changesOpen ? `<ul>${c.map((x) => `<li><span>${esc(x.text)}${x.problem ? ` – <strong>${x.problem}</strong>` : ''}</span><button type="button" data-c="sel" data-k="${x.kind}" data-id="${x.id}">Zeigen</button><button type="button" data-c="undo" data-k="${x.kind}" data-id="${x.id}">Rückgängig</button></li>`).join('')}</ul>` : ''}
+    ${plan ? '<div class="scope">Schächte und Trassen gelten für alle Planungen, nicht nur für „Ausbau Bühl“.</div>' : ''}
+    <div class="row"><button type="button" class="btn primary" data-c="save"${c.some((x) => x.problem) ? ' disabled' : ''}>Speichern</button><button type="button" class="btn link" data-c="discard">Alle verwerfen</button></div>
+  </div>`;
+}
+$('changes').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-c]'); if (!b) return;
+  const a = b.dataset.c;
+  if (a === 'toggle') { ui.changesOpen = !ui.changesOpen; renderChanges(); }
+  if (a === 'undo') revert(b.dataset.k, b.dataset.id);
+  if (a === 'sel') { const o = OBJ(b.dataset.k, b.dataset.id); if (o && !o.deleted) select(b.dataset.k, b.dataset.id); }
+  if (a === 'discard') { const n = changes().length; cur = clone(saved); ui.sel = null; ui.vertex = null; renderAll(); toast(`${n} ${n === 1 ? 'Änderung' : 'Änderungen'} verworfen`, 'info'); }
+  if (a === 'save') save();
+});
+function save() {
+  const n = changes().length;
+  // the server's IssueCheck: an attached cable losing fibers or an end
+  for (const k of live(cur.cables)) {
+    const b = saved.cables.find((x) => x.id === k.id);
+    if (!b || !k.ports) continue;
+    const qb = seqOf({ ...b }), q = seqOf(k);
+    const fewer = k.bundles * k.fibers < b.bundles * b.fibers, endMoved = qb[0] !== q[0] || qb[qb.length - 1] !== q[q.length - 1];
+    if (fewer || endMoved) {
+      select('k', k.id);
+      toast(`Nicht gespeichert: ${fewer ? 2 : k.ports} Belegungen an Ports passen nicht mehr zu „${k.name}“ (${fewer ? 'Fasern fehlen' : 'endet nicht mehr im Schacht'}). Nichts wurde geändert.`, 'danger');
+      return;
+    }
+  }
+  cur.schaechte = cur.schaechte.filter((s) => !s.deleted); cur.ducts = cur.ducts.filter((d) => !d.deleted); cur.cables = cur.cables.filter((k) => !k.deleted);
+  // the server would hand out ids; the prototype keeps the temporary ones
+  saved = clone(cur); ui.changesOpen = false; ui.flagLage = null;
+  if (ui.sel && !OBJ(ui.sel.kind, ui.sel.id)) ui.sel = null;
+  ui.cableEdit = false; renderAll(); toast(`${n} ${n === 1 ? 'Änderung' : 'Änderungen'} gespeichert`);
+}
+
+/* ---------- panel ---------- */
+const opt = (list, v) => list.map((o) => { const [val, lbl] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(val)}"${String(val) === String(v) ? ' selected' : ''}>${esc(lbl)}</option>`; }).join('');
+function statePill(kind, o) {
+  const base = SAVED(kind).find((x) => x.id === o.id);
+  if (!base) return '<span class="pill new">neu</span>';
+  if (o.deleted) return '<span class="pill del">wird gelöscht</span>';
+  return isChanged(kind, o.id) ? '<span class="pill">geändert</span>' : '';
+}
+function renderPanel() {
+  const b = $('pbody'), ed = canEdit(), dis = ed ? '' : ' disabled';
+  $('panel').classList.toggle('open', ui.sheetOpen);
+  if (ui.tool === 'duct') {
+    const st = !ui.draw.a ? 0 : 1;
+    b.innerHTML = `<div class="ptitle"><h2>Neue Trasse</h2></div>
+      <ol class="steps"><li class="${st > 0 ? 'done' : 'now'}">Start-Schacht antippen${ui.draw.a ? `: ${esc(S(ui.draw.a).name)}` : ''}</li>
+      <li class="${st === 1 ? 'now' : ''}">Knickpunkte setzen (${ui.draw.pts.length})</li><li>End-Schacht antippen</li></ol>
+      <p class="note">Der Verlauf ist grob. Für einen genauen Verlauf danach „Aus Datei …“ bei der Trasse. Gleicher Verlauf wie eine bestehende Trasse? Dann gehört das Kabel in diese Trasse.</p>`;
+    return;
+  }
+  if (ui.tool === 'schacht') {
+    b.innerHTML = `<div class="ptitle"><h2>Neuer Schacht</h2></div><p class="note">Tippe auf die Karte. Typ, Name und Eigentümer stellst du danach hier ein.</p>`;
+    return;
+  }
+  if (!ui.sel) { b.innerHTML = overview(); return; }
+  if (ui.sel.kind === 's') b.innerHTML = schachtPanel(S(ui.sel.id), ed, dis);
+  else if (ui.sel.kind === 'd') b.innerHTML = ductPanel(D(ui.sel.id), ed, dis);
+  else b.innerHTML = cablePanel(K(ui.sel.id), ed, dis);
+}
+function overview() {
+  const nopos = live(cur.schaechte).filter((s) => !s.pos);
+  return `<div class="ptitle"><h2>Karte</h2></div>
+    <p class="note">${canEdit() ? 'Tippe auf einen Schacht oder eine Trasse, um sie zu bearbeiten, oder wähle ein Werkzeug.' : 'Tippe auf einen Schacht oder eine Trasse, um sie anzusehen.'}</p>
+    <div class="field"><label for="f-search">Kabel suchen</label><input id="f-search" type="text" placeholder="Name, z. B. K-1002" value="${esc(ui.search ?? '')}" autocomplete="off">
+      <ul class="list" id="search-results">${searchResults()}</ul></div>
+    ${nopos.length ? `<div class="field"><span class="lbl">Ohne Position (${nopos.length})</span><ul class="list">${nopos.map((s) => `<li><button type="button" data-p="pick" data-id="${s.id}"><img src="${iconSrc(s.typ)}" alt="">${esc(s.name)}</button></li>`).join('')}</ul></div>` : ''}
+    <hr class="div"><div class="legend">${TYPES.map((t) => `<div><img src="${iconSrc(t.id)}" alt="">${t.name}</div>`).join('')}
+      <div><span class="sw" style="border-color:var(--duct)"></span>Trasse</div><div><span class="sw" style="border-color:var(--warn)"></span>ungespeichert geändert</div></div>`;
+}
+function searchResults() {
+  const q = (ui.search ?? '').trim().toLowerCase(); if (!q) return '';
+  const hits = live(cur.cables).filter((k) => k.name.toLowerCase().includes(q)).slice(0, 6);
+  return hits.length ? hits.map((k) => `<li><button type="button" data-p="cable" data-id="${k.id}">${esc(k.name)}</button></li>`).join('') : '<li class="note">Kein Kabel gefunden.</li>';
+}
+const cableList = (list) => list.length ? `<ul class="list">${list.map((k) => `<li><button type="button" data-p="cable" data-id="${k.id}">${esc(k.name || 'Neues Kabel')} <span class="note">${k.bundles * k.fibers} Fasern</span></button></li>`).join('')}</ul>` : '<p class="note">Keine.</p>';
+function cablePanel(k, ed, dis) {
+  const q = seqOf(k), del = ui.role === 'admin', b = saved.cables.find((x) => x.id === k.id);
+  const rows = k.path.map((did, i) => `<li><button type="button" data-p="schacht" data-id="${q[i]}">${esc(S(q[i]).name)}</button></li><li class="note" style="padding-left:24px">↓ ${lengthM(D(did))} m</li>`).join('') + (q.length ? `<li><button type="button" data-p="schacht" data-id="${q[q.length - 1]}">${esc(S(q[q.length - 1]).name)}</button></li>` : '');
+  const risky = b && k.ports && (k.bundles * k.fibers < b.bundles * b.fibers || JSON.stringify(k.path) !== JSON.stringify(b.path));
+  return `<div class="ptitle"><h2>${k.name ? esc(k.name) : 'Neues Kabel'}</h2>${statePill('k', k)}<button class="close" type="button" data-p="close" aria-label="Schliessen">✕</button></div>
+    ${k.deleted ? `<p class="note reason">Wird beim Speichern gelöscht.</p><div class="row"><button type="button" class="btn secondary" data-p="undel">Nicht löschen</button></div>` : `
+    <div class="field"><label for="f-kname">Name</label><input id="f-kname" type="text" value="${esc(k.name)}" data-f="name" placeholder="z. B. K-1005"${dis}></div>
+    <div class="row" style="flex-wrap:nowrap"><div class="field" style="flex:1"><label for="f-bundles">Bündel</label><input id="f-bundles" type="number" min="1" max="24" value="${k.bundles}" data-f="bundles"${dis}></div>
+      <div class="field" style="flex:1"><label for="f-fibers">Fasern pro Bündel</label><input id="f-fibers" type="number" min="1" max="24" value="${k.fibers}" data-f="fibers"${dis}></div></div>
+    ${k.ports ? `<p class="note${risky ? ' reason' : ''}">An ${k.ports} Ports aufgelegt${risky ? ': beim Speichern prüft der Server, ob die Belegungen zu Fasern und Enden noch passen.' : '.'}</p>` : ''}
+    <div class="field"><span class="lbl">Weg</span>
+      <dl class="facts"><dt>Länge</dt><dd>${cableLength(k)} m</dd><dt>Trassen</dt><dd>${k.path.length}</dd></dl>
+      ${k.path.length ? `<ul class="list">${rows}</ul>` : '<p class="note">Noch kein Weg.</p>'}
+      ${ed ? `<div class="row">${ui.cableEdit ? '<button type="button" class="btn primary" data-p="cdone">Fertig</button>' : '<button type="button" class="btn secondary" data-p="cedit">Weg bearbeiten</button>'}</div>` : ''}</div>
+    ${del ? `<hr class="div"><div class="row"><button type="button" class="btn danger" data-p="delete"${k.ports ? ' disabled' : ''}>Löschen</button></div>${k.ports ? '<p class="note">Ist an Ports aufgelegt; zuerst die Fasern abnehmen.</p>' : ''}` : ''}`}`;
+}
+function schachtPanel(s, ed, dis) {
+  const nd = ductsAt(s.id), del = ui.role === 'admin';
+  const blocked = nd.length ? `Hat noch ${nd.length === 1 ? 'eine Trasse' : `${nd.length} Trassen`}; zuerst ${nd.length === 1 ? 'sie' : 'diese'} löschen.` : '';
+  return `<div class="ptitle"><img src="${iconSrc(s.typ)}" alt=""><h2>${esc(s.name)}</h2>${statePill('s', s)}<button class="close" type="button" data-p="close" aria-label="Schliessen">✕</button></div>
+    ${s.deleted ? `<p class="note reason">Wird beim Speichern gelöscht.</p><div class="row"><button type="button" class="btn secondary" data-p="undel">Nicht löschen</button></div>` : `
+    <div class="field"><label for="f-name">Name</label><input id="f-name" type="text" maxlength="40" value="${esc(s.name)}" data-f="name"${dis}></div>
+    <div class="field"><label for="f-typ">Typ</label><select id="f-typ" data-f="typ"${dis}>${opt(TYPES.map((t) => [t.id, t.name]), s.typ)}</select></div>
+    <div class="field"><label for="f-owner">Eigentümer</label><select id="f-owner" data-f="owner"${dis}>${opt(OWNERS, s.owner)}</select></div>
+    <div class="field"><span class="lbl">Position (LV95)</span><span class="mono" id="f-pos">${s.pos ? lv95(s.pos) : '–'}</span>
+      ${ed ? `<span class="help">${s.pos ? 'Ausgewählten Schacht auf der Karte ziehen.' : ''}</span>${s.pos ? '' : `<div class="row"><button type="button" class="btn secondary" data-p="place">Auf der Karte setzen</button></div>`}` : ''}</div>
+    <div class="field${ui.flagLage === s.id ? ' flag' : ''}"><label for="f-lage">Lagebestimmung</label><select id="f-lage" data-f="lage"${dis}>${opt(LAGE, s.lage)}</select>
+      ${ui.flagLage === s.id ? '<span class="help">Verschoben: stimmt die Lagebestimmung noch?</span>' : ''}</div>
+    <dl class="facts"><dt>Trassen</dt><dd>${nd.length}</dd></dl>
+    <div class="field"><span class="lbl">Kabel, die hier enden</span>${cableList(cablesEndingAt(s.id))}</div>
+    <div class="row"><button type="button" class="btn link" data-p="overview">Panels und Kabel ›</button></div>
+    ${del ? `<hr class="div"><div class="row"><button type="button" class="btn danger" data-p="delete"${blocked ? ' disabled' : ''}>Löschen</button></div>${blocked ? `<p class="note">${blocked}</p>` : ''}` : ''}`}`;
+}
+function ductPanel(d, ed, dis) {
+  const inside = cablesIn(d.id), fixed = inside.length > 0, del = ui.role === 'admin';
+  const choices = live(cur.schaechte).filter((s) => s.pos).map((s) => [s.id, s.name]);
+  return `<div class="ptitle"><h2>Trasse ${esc(ductName(d))}</h2>${statePill('d', d)}<button class="close" type="button" data-p="close" aria-label="Schliessen">✕</button></div>
+    ${d.deleted ? `<p class="note reason">Wird beim Speichern gelöscht.</p><div class="row"><button type="button" class="btn secondary" data-p="undel">Nicht löschen</button></div>` : `
+    <div class="field"><label for="f-a">Schacht A</label><select id="f-a" data-f="a"${fixed || !ed ? ' disabled' : ''}>${opt(choices, d.a)}</select></div>
+    <div class="field"><label for="f-z">Schacht Z</label><select id="f-z" data-f="z"${fixed || !ed ? ' disabled' : ''}>${opt(choices, d.z)}</select>
+      ${fixed && ed ? `<span class="help">Fest, solange ${inside.length === 1 ? 'ein Kabel' : `${inside.length} Kabel`} hindurchlaufen.</span>` : ''}</div>
+    <div class="field"><label for="f-desc">Beschreibung</label><input id="f-desc" type="text" value="${esc(d.desc)}" placeholder="${esc(`${S(d.a).name} – ${S(d.z).name}`)}" data-f="desc"${dis}></div>
+    <div class="field"><label for="f-owner">Eigentümer</label><select id="f-owner" data-f="owner"${dis}>${opt(OWNERS, d.owner)}</select></div>
+    <div class="field"><span class="check"><input id="f-lk" type="checkbox" data-f="lk"${d.lk ? ' checked' : ''}${dis}><label for="f-lk">An den Leitungskataster liefern</label></span><span class="help">Verbindet Grundstücke verschiedener Eigentümer.</span></div>
+    <div class="field"><label for="f-lage">Lagebestimmung</label><select id="f-lage" data-f="lage"${dis}>${opt(LAGE, d.lage)}</select></div>
+    <div class="field"><label for="f-width">Breite (mm)</label><input id="f-width" type="number" min="0" max="4000" value="${d.width}" data-f="width"${dis}></div>
+    <div class="field"><span class="lbl">Verlauf</span>
+      <dl class="facts"><dt>Länge</dt><dd id="f-len">${lengthM(d)} m</dd><dt>Knickpunkte</dt><dd id="f-npts">${d.pts.length}</dd></dl>
+      ${ed ? `<span class="help">Punkte ziehen; am halben Punkt ziehen fügt einen ein; auf einen Punkt tippen, um ihn zu entfernen.</span>
+      <div class="row"><button type="button" class="btn secondary" data-p="straight"${d.pts.length ? '' : ' disabled'}>Gerade Linie</button><button type="button" class="btn secondary" data-p="file">Aus Datei …</button></div>` : ''}</div>
+    <div class="field"><span class="lbl">Kabel in der Trasse</span>${cableList(inside)}</div>
+    ${del ? `<hr class="div"><div class="row"><button type="button" class="btn danger" data-p="delete"${fixed ? ' disabled' : ''}>Löschen</button></div>${fixed ? '<p class="note">Kabel laufen hindurch; zuerst die Kabel umlegen.</p>' : ''}` : ''}`}`;
+}
+function updatePos() { const el = $('f-pos'); if (el && ui.sel?.kind === 's') el.textContent = S(ui.sel.id).pos ? lv95(S(ui.sel.id).pos) : '–'; }
+function updateLength() { const d = ui.sel?.kind === 'd' && D(ui.sel.id); if (!d) return; const l = $('f-len'), n = $('f-npts'); if (l) l.textContent = `${lengthM(d)} m`; if (n) n.textContent = d.pts.length; }
+
+$('pbody').addEventListener('input', (e) => {
+  if (e.target.id === 'f-search') { ui.search = e.target.value; $('search-results').innerHTML = searchResults(); return; }
+  const f = e.target.dataset.f; if (!f || !ui.sel) return;
+  const o = OBJ(ui.sel.kind, ui.sel.id);
+  o[f] = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'number' ? +e.target.value : e.target.value;
+  if (f === 'lage') ui.flagLage = null;
+  renderMap(); renderChanges();
+  if (f === 'typ' || f === 'a' || f === 'z' || f === 'lage') renderPanel();
+  else { const pill = document.querySelector('.ptitle .pill'); const t = document.querySelector('.ptitle'); if (!pill && t) renderTitlePill(); }
+});
+function renderTitlePill() { const t = document.querySelector('.ptitle'); const o = OBJ(ui.sel.kind, ui.sel.id); const tmp = document.createElement('div'); tmp.innerHTML = statePill(ui.sel.kind, o); if (tmp.firstChild) t.insertBefore(tmp.firstChild, t.querySelector('.close')); }
+$('pbody').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-p]'); if (!b) return;
+  const a = b.dataset.p;
+  if (a === 'close') { ui.sel = null; ui.vertex = null; ui.sheetOpen = false; renderAll(); }
+  if (a === 'pick' || a === 'schacht') { select('s', b.dataset.id); }
+  if (a === 'cable') { select('k', b.dataset.id); }
+  if (a === 'cedit') { ui.cableEdit = true; renderAll(); }
+  if (a === 'cdone') { ui.cableEdit = false; renderAll(); }
+  if (a === 'place') { ui.placing = ui.sel.id; ui.sheetOpen = false; renderAll(); }
+  if (a === 'straight') { D(ui.sel.id).pts = []; renderAll(); }
+  if (a === 'file') toast('Öffnet die Dateiauswahl (GeoJSON, GPX); die Vorschau erscheint auf der Karte.', 'info');
+  if (a === 'overview') toast('Öffnet die Schacht-Übersicht: Panels, Kabel, Etiketten.', 'info');
+  if (a === 'delete') {
+    const o = OBJ(ui.sel.kind, ui.sel.id);
+    const isNew = !SAVED(ui.sel.kind).find((x) => x.id === o.id);
+    if (isNew) { revert(ui.sel.kind, o.id); return; }
+    o.deleted = true; renderAll();
+  }
+  if (a === 'undel') { delete OBJ(ui.sel.kind, ui.sel.id).deleted; renderAll(); }
+});
+$('grab').addEventListener('click', () => { ui.sheetOpen = !ui.sheetOpen; $('panel').classList.toggle('open', ui.sheetOpen); });
+
+/* ---------- toasts, prototype controls ---------- */
+function toast(text, kind = 'success') {
+  const t = document.createElement('div'); t.className = `toast ${kind === 'success' ? '' : kind}`; t.textContent = text;
+  $('toasts').appendChild(t); setTimeout(() => t.remove(), 3800);
+}
+function renderControls() {
+  document.querySelectorAll('#roles button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.role === ui.role));
+  document.querySelectorAll('#views button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.view === ui.view));
+  $('stage').classList.toggle('phone', ui.view === 'phone');
+  $('user').textContent = { reader: 'Leser', planner: 'Planer', admin: 'Admin' }[ui.role];
+}
+$('roles').addEventListener('click', (e) => { const b = e.target.closest('[data-role]'); if (!b) return; ui.role = b.dataset.role; if (!canEdit()) { ui.tool = 'select'; ui.draw = null; ui.placing = null; } renderAll(); });
+$('views').addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (!b) return; ui.view = b.dataset.view; renderAll(); requestAnimationFrame(() => { fitView(); renderMap(); }); });
+$('plan').addEventListener('change', renderChanges);
+$('bases').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; document.querySelectorAll('#bases button').forEach((x) => x.setAttribute('aria-pressed', x === b)); toast('Hintergrund wechselt zwischen Landeskarte und Luftbild (im Prototyp nur angedeutet).', 'info'); });
+window.addEventListener('resize', () => { fitView(); renderMap(); });
+
+/* fit the view to the Schächte, in the part of the map the sheet leaves free */
+function fitView() {
+  const box = $('mapwrap').getBoundingClientRect(); if (!box.width || !box.height) return;
+  const phone = box.width < 700, cover = phone ? 128 : 0;
+  const pts = live(cur.schaechte).filter((s) => s.pos).map((s) => s.pos);
+  let x0 = Math.min(...pts.map((p) => p.x)) - 70, x1 = Math.max(...pts.map((p) => p.x)) + (phone ? 290 : 150);
+  let y0 = Math.min(...pts.map((p) => p.y)) - (phone ? 70 : 110), y1 = Math.max(...pts.map((p) => p.y)) + 60;
+  const visH = box.height - cover, k = Math.max((x1 - x0) / box.width, (y1 - y0) / visH);
+  const w = box.width * k, h = box.height * k, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  svg.setAttribute('viewBox', `${(cx - w / 2).toFixed(1)} ${(cy - visH * k / 2).toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}`);
+}
+function renderAll() { renderControls(); renderTools(); renderHint(); renderMap(); renderChanges(); renderPanel(); }
+renderControls(); fitView(); renderAll();
+</script>
+</body>
+</html>
