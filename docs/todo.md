@@ -1,5 +1,5 @@
 Offene Punkte für später
 
 Konzeptionell (kein primäres Code-Problem)
-- Schacht-Typen überarbeiten: Konzept vertiefen, bildet die Realität noch nicht gut genug ab
+- Schacht-Typen: Durchmesser und die Typen der Schächte im UI erfassen (`schachttypen.md`)
 - Berechtigungskonzept überdenken/vertiefen (Welche Persona macht welche Aktion)
