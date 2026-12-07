@@ -358,7 +358,11 @@ impl Component for Map {
                 self.sync_state(ctx);
                 return false;
             }
-            Msg::Select(selected) => self.select(ctx, selected),
+            // From the panel's lists: the object may be outside the map
+            Msg::Select(selected) => {
+                self.select(ctx, selected);
+                self.reveal = true;
+            }
             Msg::MapClicked(point) => self.map_clicked(ctx, point),
             Msg::SchachtClicked(key) => self.schacht_clicked(ctx, key),
             Msg::DuctClicked(key, point) => {
@@ -586,10 +590,12 @@ impl Component for Map {
         let selection = ctx.props().selection;
         if selection != old_props.selection {
             let selected = Selected::from(selection);
+            // From a link or the browser's back: shown if it is outside the map. Selected on
+            // the map it is already in view, and the map stays where it is
             if selected != self.selected {
                 self.select_local(selected);
+                self.reveal = true;
             }
-            self.reveal = true;
             self.start_from_path(ctx, selection);
             render = true;
         }
