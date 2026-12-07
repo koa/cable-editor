@@ -280,20 +280,12 @@ fn stored(kind: ObjectKind, id: i32) -> MapObject {
 
 /// A refusal of a change named with its object; other errors pass as they are.
 fn refused(error: ApiError, object: MapObject) -> ApiError {
-    if let ApiError::Graphql(graphql) = &error
-        && let Some(user_error) = user_error_of(graphql)
-    {
-        return UserError::MapChangeRefused {
+    match error {
+        ApiError::User(error) => UserError::MapChangeRefused {
             object,
-            error: Box::new(user_error),
+            error: Box::new(error),
         }
-        .into();
+        .into(),
+        error => error,
     }
-    error
-}
-
-/// The refusal an error carries in `extensions.userError`.
-fn user_error_of(error: &async_graphql::Error) -> Option<UserError> {
-    let value = error.extensions.as_ref()?.get("userError")?;
-    serde_json::from_value(serde_json::to_value(value).ok()?).ok()
 }

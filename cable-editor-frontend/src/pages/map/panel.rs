@@ -333,15 +333,15 @@ impl Map {
             Selected::Nothing => self.view_overview(ctx, model),
             Selected::Schacht(key) => match model.schacht(key) {
                 Some(schacht) => self.view_schacht(ctx, model, schacht),
-                None => self.not_found(ctx, ObjectKind::Schacht, key),
+                None => self.not_found(ctx, model, ObjectKind::Schacht, key),
             },
             Selected::Duct(key) => match model.duct(key) {
                 Some(duct) => self.view_duct(ctx, model, duct),
-                None => self.not_found(ctx, ObjectKind::Duct, key),
+                None => self.not_found(ctx, model, ObjectKind::Duct, key),
             },
             Selected::Cable(key) => match model.cable(key) {
                 Some(cable) => self.view_cable(ctx, model, cable),
-                None => self.not_found(ctx, ObjectKind::Cable, key),
+                None => self.not_found(ctx, model, ObjectKind::Cable, key),
             },
         }
     }
@@ -397,11 +397,18 @@ impl Map {
         Some(html!(<Label label={text} color={color} compact=true/>))
     }
 
-    fn not_found(&self, ctx: &Context<Self>, kind: ObjectKind, key: IdOrNew) -> Html {
-        let error = match key {
-            IdOrNew::Id(id) => FrontendError::not_found(kind, id),
-            IdOrNew::Temporary(_) => FrontendError::not_found(kind, 0),
+    /// A stored object of a link that doesn't exist; a new one that went shows nothing selected.
+    fn not_found(
+        &self,
+        ctx: &Context<Self>,
+        model: &Model,
+        kind: ObjectKind,
+        key: IdOrNew,
+    ) -> Html {
+        let IdOrNew::Id(id) = key else {
+            return self.view_overview(ctx, model);
         };
+        let error = FrontendError::not_found(kind, id);
         html! {
             <>
                 {self.head(ctx, None, "Karte".to_string(), None)}
@@ -520,11 +527,6 @@ impl Map {
 
     fn schacht_button(&self, ctx: &Context<Self>, model: &Model, key: IdOrNew) -> Html {
         let name = model.schacht_name(key);
-        let name = if name.trim().is_empty() {
-            "Neuer Schacht".to_string()
-        } else {
-            name
-        };
         html! {
             <Button variant={ButtonVariant::InlineLink}
                 onclick={ctx.link().callback(move |_| Msg::Select(Selected::Schacht(key)))}>
@@ -563,11 +565,7 @@ impl Map {
         let typ = schacht
             .typ
             .and_then(|id| self.data.as_ref()?.types.iter().find(|t| t.id == id));
-        let title = if schacht.name.trim().is_empty() {
-            "Neuer Schacht".to_string()
-        } else {
-            schacht.name.trim().to_string()
-        };
+        let title = Model::schacht_title(schacht);
         let head = self.head(
             ctx,
             typ.map(|t| t.icon.as_str()),
@@ -700,9 +698,8 @@ impl Map {
             PositionState::Converting => {
                 Some(html!(<p class="map-page__note">{"Wird umgerechnet …"}</p>))
             }
-            PositionState::Invalid(reason) => {
-                Some(html!(<p class="map-page__error">{reason.clone()}</p>))
-            }
+            PositionState::Invalid(reason) => Some(html!(<p class="map-page__error">{*reason}</p>)),
+            PositionState::Failed(error) => Some(IntoPropValue::<Html>::into_prop_value(error)),
             PositionState::Proposal { reason, position } => {
                 let position = *position;
                 let values = match position {
@@ -845,16 +842,7 @@ impl Map {
         }
         let schaechte: Box<[(IdOrNew, String)]> = model
             .schaechte()
-            .map(|s| {
-                (
-                    s.key,
-                    if s.name.trim().is_empty() {
-                        "Neuer Schacht".to_string()
-                    } else {
-                        s.name.clone()
-                    },
-                )
-            })
+            .map(|s| (s.key, Model::schacht_title(s)))
             .collect();
         let fixed = !cables.is_empty();
         let ends_help = fixed.then(|| {
@@ -985,7 +973,7 @@ impl Map {
         });
         let check = match &file.check {
             None => html!(<Spinner size={patternfly_yew::prelude::SpinnerSize::Md}/>),
-            Some(Err(error)) => html!(<p class="map-page__error">{error.clone()}</p>),
+            Some(Err(error)) => IntoPropValue::<Html>::into_prop_value(error),
             Some(Ok(check)) => {
                 let warning = check.needs_confirmation.then(|| {
                     html!(<p class="map-page__error">{format!(
@@ -1127,13 +1115,11 @@ fn selected(kind: Kind, key: IdOrNew) -> Selected {
 /// A typed position, LV95 or WGS84 as the numbers suggest; what is wrong with it otherwise.
 pub(super) fn parse_position(text: &str) -> Result<PositionInput, PositionState> {
     let (first, second) = split_pair(text).ok_or_else(|| {
-        PositionState::Invalid(
-            "Bitte beide Werte eingeben, z. B. 2 709 812 / 1 262 154".to_string(),
-        )
+        PositionState::Invalid("Bitte beide Werte eingeben, z. B. 2 709 812 / 1 262 154")
     })?;
     let (Some(first), Some(second)) = (parse_number(&first), parse_number(&second)) else {
         return Err(PositionState::Invalid(
-            "Bitte beide Werte als Zahl eingeben".to_string(),
+            "Bitte beide Werte als Zahl eingeben",
         ));
     };
     let lv95 = check(CoordinateSystem::Lv95, first, second);
@@ -1158,7 +1144,7 @@ pub(super) fn parse_position(text: &str) -> Result<PositionInput, PositionState>
             position: system.input(first, second),
         }),
         (_, Check::Invalid(_)) => Err(PositionState::Invalid(
-            "Die Position liegt nicht in der Schweiz".to_string(),
+            "Die Position liegt nicht in der Schweiz",
         )),
     }
 }

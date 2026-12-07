@@ -1,5 +1,5 @@
-//! Shared pieces for pages with a Leaflet map (`pages/map.rs`, `pages/cabinet/properties.rs`,
-//! `pages/duct/show.rs`).
+//! Shared pieces for pages with a Leaflet map (`pages/map/`, `pages/duct/show.rs`,
+//! `pages/lkmap.rs`).
 //! The page owns the map: it renders an empty `div` for it (Leaflet owns its children) and
 //! creates the map in `rendered`.
 
@@ -47,7 +47,7 @@ impl MapHolder {
         self.create_with(is_touch_screen())
     }
 
-    /// `create` for a map filling a page that doesn't scroll (`pages/map.rs`): one finger moves
+    /// `create` for a map filling a page that doesn't scroll (`pages/map/`): one finger moves
     /// it on a touch screen too.
     pub fn create_filling(&mut self) -> Result<(), FrontendError> {
         self.create_with(false)
@@ -443,20 +443,8 @@ pub fn duct_line(line: &[GeoPoint], class: &str) -> Polyline {
 }
 
 /// A wide invisible line over a duct that takes the clicks, the visible one is hard to hit on
-/// a phone. The click doesn't reach the map. `class` adds to `map-view__duct-hit`, e.g. a
-/// colour on hover.
-pub fn duct_hit_line(line: &[GeoPoint], class: &str, on_click: impl Fn() + 'static) -> Polyline {
-    let options = PolylineOptions::default();
-    options.set_class_name(format!("map-view__duct-hit {class}"));
-    options.set_weight(20.0);
-    options.set_bubbling_mouse_events(false);
-    let hit = Polyline::new_with_options(&points(line), &options);
-    hit.on_click(Box::new(move |_: MouseEvent| on_click()));
-    hit
-}
-
-/// `duct_hit_line` telling where it was clicked.
-pub fn duct_hit_line_at(line: &[GeoPoint], on_click: impl Fn(GeoPoint) + 'static) -> Polyline {
+/// a phone; `on_click` gets where. The click doesn't reach the map.
+pub fn duct_hit_line(line: &[GeoPoint], on_click: impl Fn(GeoPoint) + 'static) -> Polyline {
     let options = PolylineOptions::default();
     options.set_class_name("map-view__duct-hit".to_string());
     options.set_weight(20.0);

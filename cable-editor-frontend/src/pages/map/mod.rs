@@ -9,7 +9,7 @@ mod panel;
 
 use crate::{
     components::unsaved::Unsaved,
-    error::FrontendError,
+    error::{BrowserPart, FrontendError},
     geo::{
         geo_file::{GeoFile, read_geo_file},
         map::{MapHolder, fit_points_above, pan_inside_above},
@@ -98,31 +98,34 @@ pub enum Edit {
 }
 
 /// A position typed for the selected Schacht.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Default)]
 struct PositionText {
     text: String,
     state: PositionState,
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Default)]
 enum PositionState {
     #[default]
     Idle,
-    Invalid(String),
+    /// What is wrong with the typed values
+    Invalid(&'static str),
     Proposal {
         reason: &'static str,
         position: PositionInput,
     },
     Converting,
+    /// The backend couldn't convert it
+    Failed(FrontendError),
 }
 
 /// A course read from a file for the selected duct, checked by the backend.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug)]
 struct FileImport {
-    name: String,
+    name: Box<str>,
     content: GeoFile,
     line: usize,
-    check: Option<Result<DuctLineCheck, String>>,
+    check: Option<Result<DuctLineCheck, FrontendError>>,
 }
 
 pub struct Map {
@@ -149,8 +152,10 @@ pub struct Map {
     search: String,
     file: Option<FileImport>,
     file_input: NodeRef,
-    /// Counts requests whose answers may arrive late, so only the last one counts
-    request: u32,
+    /// Count the conversions of positions and the checks of a file's line, whose answers may
+    /// arrive late: only the last one of each counts
+    conversion: u32,
+    file_check: u32,
     /// The view was fitted to the data once
     fitted: bool,
     /// Panel beside the map (else a sheet below it)
@@ -199,14 +204,14 @@ pub enum Msg {
     PlaceOnMap,
     Locate,
     Located(IdOrNew, GeoPoint),
-    LocateFailed(String),
+    LocateFailed(FrontendError),
     PositionText(String),
     ApplyPosition(Option<PositionInput>),
     Converted(u32, IdOrNew, Result<ConvertedPoint, FrontendError>),
     StraightLine,
     ChooseFile,
     FileChosen,
-    FileRead(String, Result<GeoFile, String>),
+    FileRead(Box<str>, Result<GeoFile, FrontendError>),
     FileLine(usize),
     FileChecked(u32, Result<DuctLineCheck, FrontendError>),
     ApplyFile,
@@ -278,7 +283,8 @@ impl Component for Map {
             search: String::new(),
             file: None,
             file_input: NodeRef::default(),
-            request: 0,
+            conversion: 0,
+            file_check: 0,
             fitted: false,
             wide: is_wide_screen(),
             sheet_open: Selected::from(selection) != Selected::Nothing,
@@ -452,12 +458,12 @@ impl Component for Map {
             }
             Msg::ApplyPosition(position) => self.apply_position(ctx, position),
             Msg::Converted(request, key, result) => {
-                if request != self.request {
+                if request != self.conversion {
                     return false;
                 }
                 match result {
                     Ok(point) => {
-                        if self.position.state == PositionState::Converting {
+                        if matches!(self.position.state, PositionState::Converting) {
                             self.position = PositionText::default();
                             if let Some(schacht) =
                                 self.model.as_mut().and_then(|m| m.schacht_mut(key))
@@ -473,8 +479,8 @@ impl Component for Map {
                         }
                     }
                     Err(error) => {
-                        if self.position.state == PositionState::Converting {
-                            self.position.state = PositionState::Invalid(error.title());
+                        if matches!(self.position.state, PositionState::Converting) {
+                            self.position.state = PositionState::Failed(error);
                         }
                     }
                 }
@@ -501,7 +507,7 @@ impl Component for Map {
                 Ok(content) if content.lines.is_empty() => toast_error(
                     ctx.link(),
                     format!("{name} konnte nicht gelesen werden"),
-                    "Die Datei enthält keine Linie".to_string(),
+                    FrontendError::InvalidFile("Die Datei enthält keine Linie".into()),
                 ),
                 Ok(content) => {
                     self.file = Some(FileImport {
@@ -515,7 +521,7 @@ impl Component for Map {
                 Err(error) => toast_error(
                     ctx.link(),
                     format!("{name} konnte nicht gelesen werden"),
-                    error,
+                    &error,
                 ),
             },
             Msg::FileLine(line) => {
@@ -526,11 +532,11 @@ impl Component for Map {
                 self.check_file(ctx);
             }
             Msg::FileChecked(request, result) => {
-                if request != self.request {
+                if request != self.file_check {
                     return false;
                 }
                 if let Some(file) = &mut self.file {
-                    file.check = Some(result.map_err(|error| error.title()));
+                    file.check = Some(result);
                 }
             }
             Msg::ApplyFile => {
@@ -903,8 +909,8 @@ impl Map {
     }
 
     fn convert(&mut self, ctx: &Context<Self>, key: IdOrNew, input: PositionInput) {
-        self.request += 1;
-        let request = self.request;
+        self.conversion += 1;
+        let request = self.conversion;
         let scope = ctx.link().clone();
         let credentials = get_credentials(&scope);
         spawn_local(async move {
@@ -959,9 +965,15 @@ impl Map {
                     Edit::Owner(Some(owner)) => duct.owner = owner,
                     Edit::Leitungskataster(on) => duct.leitungskataster = on,
                     Edit::Lagebestimmung(Some(lage)) => duct.lagebestimmung = lage,
-                    Edit::Width(width) => {
-                        duct.width_mm = width.trim().parse().ok();
-                    }
+                    // Empty: no width; something not a number (the browser gives "") keeps it
+                    Edit::Width(width) => match width.trim() {
+                        "" => duct.width_mm = None,
+                        width => {
+                            if let Ok(width) = width.parse() {
+                                duct.width_mm = Some(width);
+                            }
+                        }
+                    },
                     _ => {}
                 }
             }
@@ -1111,10 +1123,11 @@ impl Map {
         spawn_local(async move {
             let name = file.name();
             let result = match JsFuture::from(file.text()).await {
-                Ok(text) => read_geo_file(&name, &text.as_string().unwrap_or_default()),
-                Err(error) => Err(format!("{error:?}")),
+                Ok(text) => read_geo_file(&name, &text.as_string().unwrap_or_default())
+                    .map_err(|reason| FrontendError::InvalidFile(reason.into())),
+                Err(error) => Err(FrontendError::Browser(error)),
             };
-            scope.send_message(Msg::FileRead(name, result));
+            scope.send_message(Msg::FileRead(name.into(), result));
         });
     }
 
@@ -1142,8 +1155,8 @@ impl Map {
                 .map(|p| CoordinateInput { x: p.x, y: p.y })
                 .collect(),
         };
-        self.request += 1;
-        let request = self.request;
+        self.file_check += 1;
+        let request = self.file_check;
         let scope = ctx.link().clone();
         let credentials = get_credentials(&scope);
         spawn_local(async move {
@@ -1246,11 +1259,11 @@ fn changes_text(count: usize) -> String {
 }
 
 /// Asks the device for its location; the answer comes as `Msg::Located` or `Msg::LocateFailed`.
-fn locate(ctx: &Context<Map>, key: IdOrNew) -> Result<(), String> {
+fn locate(ctx: &Context<Map>, key: IdOrNew) -> Result<(), FrontendError> {
     let geolocation = gloo_utils::window()
         .navigator()
         .geolocation()
-        .map_err(|_| "Der Browser kann den Standort nicht bestimmen".to_string())?;
+        .map_err(|_| FrontendError::BrowserMissing(BrowserPart::Geolocation))?;
     let scope = ctx.link().clone();
     let on_success = Closure::once_into_js(move |position: JsValue| {
         let position: Position = position.unchecked_into();
@@ -1266,16 +1279,10 @@ fn locate(ctx: &Context<Map>, key: IdOrNew) -> Result<(), String> {
     let scope = ctx.link().clone();
     let on_error = Closure::once_into_js(move |error: JsValue| {
         let error: PositionError = error.unchecked_into();
-        let message = match error.code() {
-            PositionError::PERMISSION_DENIED => {
-                "Der Zugriff auf den Standort wurde nicht erlaubt".to_string()
-            }
-            PositionError::TIMEOUT => {
-                "Der Standort konnte nicht rechtzeitig bestimmt werden".to_string()
-            }
-            _ => error.message(),
-        };
-        scope.send_message(Msg::LocateFailed(message));
+        scope.send_message(Msg::LocateFailed(FrontendError::Geolocation {
+            code: error.code(),
+            message: error.message().into(),
+        }));
     });
     let options = PositionOptions::new();
     options.set_enable_high_accuracy(true);
@@ -1286,5 +1293,5 @@ fn locate(ctx: &Context<Map>, key: IdOrNew) -> Result<(), String> {
             Some(on_error.unchecked_ref()),
             &options,
         )
-        .map_err(|error| format!("{error:?}"))
+        .map_err(FrontendError::Browser)
 }

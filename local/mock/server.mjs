@@ -824,8 +824,11 @@ const root = {
       }
       for (const id of changes.deleteCables) {
         step('Cable', { id }, () => {
-          const attached = [baseUsage, ...Object.values(planUsage)].some((rows) => rows.some((u) => u[2] === id));
-          if (attached) refuse('CableAttached', { plans: [{ plan: 'Ist-Zustand', ports: 1 }] });
+          // Like the backend: the plans whose ports the cable is attached to, with how many
+          const plans = [[0, baseUsage], ...Object.entries(planUsage).map(([planId, rows]) => [Number(planId), rows])]
+            .map(([planId, rows]) => ({ plan: plan(planId).name, ports: rows.filter((u) => u[2] === id).length }))
+            .filter((p) => p.ports > 0);
+          if (plans.length) refuse('CableAttached', { plans });
           cableRows.splice(cableRows.findIndex((r) => r[0] === id), 1);
           delete cablePaths[id];
         });

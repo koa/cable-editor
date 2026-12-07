@@ -91,7 +91,7 @@ pub enum Kind {
 pub struct Change {
     pub kind: Kind,
     pub key: IdOrNew,
-    pub text: String,
+    pub text: Box<str>,
     /// Why it can't be saved yet
     pub problem: Option<&'static str>,
 }
@@ -254,8 +254,17 @@ impl Model {
 
     pub fn schacht_name(&self, key: IdOrNew) -> String {
         self.schacht(key)
-            .map(|s| s.name.clone())
+            .map(Self::schacht_title)
             .unwrap_or_default()
+    }
+
+    /// Its name, or what a new one without name is called.
+    pub fn schacht_title(schacht: &Schacht) -> String {
+        if schacht.name.trim().is_empty() {
+            "Neuer Schacht".to_string()
+        } else {
+            schacht.name.trim().to_string()
+        }
     }
 
     pub fn duct_title(&self, duct: &Duct) -> String {
@@ -287,9 +296,9 @@ impl Model {
     }
 
     /// The Schächte along the cable's path, from its start.
-    pub fn sequence(&self, cable: &Cable) -> Vec<IdOrNew> {
+    pub fn sequence(&self, cable: &Cable) -> Box<[IdOrNew]> {
         let Some(from) = cable.from else {
-            return Vec::new();
+            return Box::default();
         };
         let mut sequence = vec![from];
         for key in &cable.path {
@@ -299,11 +308,11 @@ impl Model {
             let last = sequence[sequence.len() - 1];
             sequence.push(if duct.a == last { duct.z } else { duct.a });
         }
-        sequence
+        sequence.into()
     }
 
     /// The cables whose path starts or ends at the Schacht.
-    pub fn cables_ending_at(&self, schacht: IdOrNew) -> Vec<&Cable> {
+    pub fn cables_ending_at(&self, schacht: IdOrNew) -> Box<[&Cable]> {
         self.cables()
             .filter(|c| {
                 let sequence = self.sequence(c);
@@ -361,10 +370,16 @@ impl Model {
     }
 
     /// The objects differing from the stored state.
-    pub fn changes(&self) -> Vec<Change> {
+    pub fn changes(&self) -> Box<[Change]> {
+        let saved_schaechte: HashMap<IdOrNew, &Schacht> =
+            self.saved.schaechte.iter().map(|s| (s.key, s)).collect();
+        let saved_ducts: HashMap<IdOrNew, &Duct> =
+            self.saved.ducts.iter().map(|d| (d.key, d)).collect();
+        let saved_cables: HashMap<IdOrNew, &Cable> =
+            self.saved.cables.iter().map(|c| (c.key, c)).collect();
         let mut changes = Vec::new();
         for s in &self.current.schaechte {
-            let text = match self.saved.schaechte.iter().find(|b| b.key == s.key) {
+            let text = match saved_schaechte.get(&s.key) {
                 None if s.deleted => continue,
                 None => format!("Neuer Schacht „{}“", s.name.trim()),
                 Some(b) if s.deleted => format!("Schacht „{}“ löschen", b.name),
@@ -400,16 +415,16 @@ impl Model {
             changes.push(Change {
                 kind: Kind::Schacht,
                 key: s.key,
-                text,
+                text: text.into(),
                 problem,
             });
         }
         for d in &self.current.ducts {
-            let text = match self.saved.ducts.iter().find(|b| b.key == d.key) {
+            let text = match saved_ducts.get(&d.key) {
                 None if d.deleted => continue,
                 None => format!("Neue Trasse {}", self.duct_title(d)),
                 Some(b) if d.deleted => format!("Trasse {} löschen", self.duct_title(b)),
-                Some(b) if b == d => continue,
+                Some(b) if *b == d => continue,
                 Some(b) => {
                     let mut what = Vec::new();
                     if d.inner != b.inner {
@@ -436,16 +451,16 @@ impl Model {
             changes.push(Change {
                 kind: Kind::Duct,
                 key: d.key,
-                text,
+                text: text.into(),
                 problem: None,
             });
         }
         for c in &self.current.cables {
-            let text = match self.saved.cables.iter().find(|b| b.key == c.key) {
+            let text = match saved_cables.get(&c.key) {
                 None if c.deleted => continue,
                 None => format!("Neues Kabel „{}“", Self::cable_title(c)),
                 Some(b) if c.deleted => format!("Kabel „{}“ löschen", b.name),
-                Some(b) if b == c => continue,
+                Some(b) if *b == c => continue,
                 Some(b) => {
                     let mut what = Vec::new();
                     if (c.from, &c.path) != (b.from, &b.path) {
@@ -479,15 +494,16 @@ impl Model {
             changes.push(Change {
                 kind: Kind::Cable,
                 key: c.key,
-                text,
+                text: text.into(),
                 problem,
             });
         }
-        changes
+        changes.into()
     }
 
+    /// The same as `changes` not being empty (a converted LV95 position alone isn't one).
     pub fn has_changes(&self) -> bool {
-        self.current != self.saved
+        !self.changes().is_empty()
     }
 
     /// Takes back the change of one object. A new Schacht takes its new ducts along, a new duct
@@ -644,7 +660,8 @@ impl Model {
                     lagebestimmung: d.lagebestimmung,
                     width_mm: d.width_mm,
                     line,
-                    // The line ends at the Schächte, as drawn or as a file's line checked
+                    // The line starts and ends exactly at the Schächte (drawn, or the line of a
+                    // file the panel showed checked), so the 10 m check has nothing to ask
                     confirmed: true,
                 })
             })
@@ -842,7 +859,7 @@ mod tests {
         assert_eq!(path(&model), (Some(id(1)), vec![id(11), id(12), id(13)]));
         assert_eq!(
             model.sequence(model.cable(id(21)).expect("the cable")),
-            vec![id(1), id(2), id(3), id(4)]
+            Box::from([id(1), id(2), id(3), id(4)])
         );
     }
 

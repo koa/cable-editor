@@ -79,6 +79,13 @@ pub enum FrontendError {
     /// The browser refused a call, e.g. to the canvas
     #[error("Browser error: {0:?}")]
     Browser(JsValue),
+    /// The device's location couldn't be determined (`GeolocationPositionError`: its code and
+    /// message)
+    #[error("Geolocation error {code}: {message}")]
+    Geolocation { code: u16, message: Box<str> },
+    /// A file read in the browser has no content the page can use (the reason, worded)
+    #[error("Invalid file: {0}")]
+    InvalidFile(Box<str>),
     /// The browser didn't save a downloaded file
     #[error("Datei konnte nicht gespeichert werden: {}", js_message(.0))]
     SaveFile(JsValue),
@@ -89,6 +96,7 @@ pub enum FrontendError {
 pub enum BrowserPart {
     Document,
     CanvasContext,
+    Geolocation,
 }
 
 impl BrowserPart {
@@ -96,6 +104,7 @@ impl BrowserPart {
         match self {
             BrowserPart::Document => "ein Dokument",
             BrowserPart::CanvasContext => "einen 2D-Zeichenbereich",
+            BrowserPart::Geolocation => "eine Standortbestimmung",
         }
     }
 }
@@ -152,9 +161,23 @@ impl FrontendError {
             FrontendError::SaveFile(e) => {
                 format!("Datei konnte nicht gespeichert werden: {}", js_message(e))
             }
+            FrontendError::BrowserMissing(BrowserPart::Geolocation) => {
+                "Der Browser kann den Standort nicht bestimmen".to_string()
+            }
             FrontendError::BrowserMissing(part) => {
                 format!("Der Browser bietet {} nicht an", part.name())
             }
+            // The codes of GeolocationPositionError
+            FrontendError::Geolocation { code: 1, .. } => {
+                "Der Zugriff auf den Standort wurde nicht erlaubt".to_string()
+            }
+            FrontendError::Geolocation { code: 3, .. } => {
+                "Der Standort konnte nicht rechtzeitig bestimmt werden".to_string()
+            }
+            FrontendError::Geolocation { message, .. } => {
+                format!("Der Standort konnte nicht bestimmt werden: {message}")
+            }
+            FrontendError::InvalidFile(reason) => reason.to_string(),
             FrontendError::Browser(e) => {
                 format!("Der Browser meldet einen Fehler: {}", js_message(e))
             }

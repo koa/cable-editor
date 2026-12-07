@@ -3,10 +3,13 @@
 //! path being edited. Everything is drawn anew after every render; while something is dragged
 //! only the lines following it are (`draw_preview`).
 
-use super::{DragTarget, Map, Msg, Selected, Tool, model::Kind};
+use super::{
+    DragTarget, Map, Msg, Selected, Tool,
+    model::{Kind, Model},
+};
 use crate::{
     geo::map::{
-        Drag, badge, duct_hit_line_at, duct_line, handle, ring, schacht_marker_with, selection_ring,
+        Drag, badge, duct_hit_line, duct_line, handle, ring, schacht_marker_with, selection_ring,
     },
     graphql::authenticated::{GeoPoint, IdOrNew},
 };
@@ -67,7 +70,7 @@ impl Map {
             layers.push(duct_line(&line, &class).unchecked_into());
             let scope = link.clone();
             layers.push(
-                duct_hit_line_at(&line, move |at| {
+                duct_hit_line(&line, move |at| {
                     scope.send_message(Msg::DuctClicked(key, at))
                 })
                 .unchecked_into(),
@@ -168,13 +171,9 @@ impl Map {
                 }
             });
             let scope = link.clone();
-            let name = if schacht.name.trim().is_empty() {
-                "Neuer Schacht"
-            } else {
-                schacht.name.trim()
-            };
+            let name = Model::schacht_title(schacht);
             layers.push(schacht_marker_with(
-                name,
+                &name,
                 location,
                 icon.as_deref(),
                 move || scope.send_message(Msg::SchachtClicked(key)),

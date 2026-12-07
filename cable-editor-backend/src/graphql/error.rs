@@ -25,7 +25,9 @@ pub enum ApiError {
         library: &'static str,
         location: &'static Location<'static>,
     },
-    /// Already a GraphQL error: a refusal, a guard, missing context data
+    /// A refusal, kept as it is so a caller can wrap it (`saveMapChanges` names its object)
+    User(UserError),
+    /// Already a GraphQL error: a guard, missing context data
     Graphql(async_graphql::Error),
 }
 
@@ -110,7 +112,7 @@ impl From<async_graphql::Error> for ApiError {
 
 impl From<UserError> for ApiError {
     fn from(error: UserError) -> Self {
-        ApiError::Graphql(error.into())
+        ApiError::User(error)
     }
 }
 
@@ -143,6 +145,7 @@ impl From<ApiError> for async_graphql::Error {
                     _ => error,
                 }
             }
+            ApiError::User(error) => error.into(),
             ApiError::Graphql(error) => error,
         }
     }

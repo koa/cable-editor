@@ -42,8 +42,10 @@ ohnehin GraphQL-Fehler. Für Weigerungen ist die Fehlerstruktur deshalb einfache
   - Die Resolver geben `ApiResult` zurück (`backend/src/graphql/error.rs`). `?` macht aus dem
     Fehler einer Library (Trait `Origin`: diesel, reqwest, Netbox über cynic, …) einen
     `ApiError::Failed` mit der Library und der Zeile des `?` (`#[track_caller]`); eine Library
-    ohne `Origin` kompiliert mit `?` nicht, sie wird also bewusst eingetragen. `UserError` und
-    Fehler von async-graphql selbst (Guards, fehlende Kontextdaten) gehen unverändert durch.
+    ohne `Origin` kompiliert mit `?` nicht, sie wird also bewusst eingetragen. Ein `UserError`
+    bleibt als `ApiError::User` erhalten (so kann `saveMapChanges` ihn in `MapChangeRefused`
+    mit seinem Objekt einpacken); er und die Fehler von async-graphql selbst (Guards, fehlende
+    Kontextdaten) gehen unverändert durch.
   - Beim Umwandeln in den GraphQL-Fehler bekommt er eine Id und wird mit ihr geloggt; die
     Herkunft steht strukturiert in `extensions.origin` (`ErrorOrigin` im gemeinsamen Crate:
     `library`, `location`, `id`).
