@@ -5,8 +5,8 @@ use crate::{
     components::{icon_button::IconButton, plan_link::PlanLink, unsaved::Unsaved},
     error::FrontendError,
     graphql::authenticated::{IdOrNew, cabinet_details::PanelTreeEntry},
-    pages::router::{PanelView, PlanView},
-    util::{get_credentials, toast_error, toast_success},
+    pages::router::{CabinetView, PanelView, PlanView},
+    util::{get_credentials, replace_view, toast_error, toast_success},
 };
 
 use crate::components::select::Select;
@@ -55,11 +55,15 @@ pub enum Msg {
     PanelEvent(PanelEditAction),
     Save,
     NetboxDevicesFetched(Rc<[OverviewNetboxDevice]>),
+    /// A panel was opened or closed in the tree
+    Toggled,
 }
 #[derive(PartialEq, Properties)]
 pub struct EditCabinetProps {
     pub plan_id: i32,
     pub cabinet_id: i32,
+    /// The stored panels opened in the tree, kept in the route
+    pub open: Box<[i32]>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Ord, PartialOrd)]
@@ -195,7 +199,7 @@ impl Component for EditCabinet {
             unsaved: Unsaved::new(ctx.link()),
             saving: false,
             netbox_error: None,
-            state: TreeState::default(),
+            state: opened(&ctx.props().open),
             model: TreeModel::default(),
             loaded_panels: Load::Pending,
             netbox_devices: Rc::default(),
@@ -310,6 +314,10 @@ impl Component for EditCabinet {
                 self.saving = false;
                 toast_error(ctx.link(), "Panels konnten nicht gespeichert werden", error);
                 true
+            }
+            Msg::Toggled => {
+                self.keep_open(ctx);
+                false
             }
             Msg::PanelEvent(PanelEditAction::Remove(id)) => {
                 self.model = self.model.remove(&id);
@@ -444,6 +452,17 @@ impl Component for EditCabinet {
 
     fn changed(&mut self, ctx: &Context<Self>, old_props: &Self::Properties) -> bool {
         let props = ctx.props();
+        if props.open != old_props.open {
+            // A link or the browser's back; new panels opened stay open
+            for key in self.state.opened() {
+                if matches!(key, IdOrNew::Id(_)) {
+                    self.state.close(key);
+                }
+            }
+            for id in &props.open {
+                self.state.open(IdOrNew::Id(*id));
+            }
+        }
         if props.cabinet_id != old_props.cabinet_id {
             self.loaded_panels = Load::Pending;
             //self.model = TreeModel::default();
@@ -482,6 +501,7 @@ impl Component for EditCabinet {
                 {error}
                 <TreeTable<IdOrNew, PanelEntry,PanelEditAction, Columns>
                     state={self.state.clone()}
+                    on_toggle={ctx.link().callback(|_| Msg::Toggled)}
                     mode={TableMode::Default}
                     {row_event}
                     {header}
@@ -508,10 +528,46 @@ impl Component for EditCabinet {
     fn rendered(&mut self, ctx: &Context<Self>, first_render: bool) {
         self.unsaved
             .set(!self.saving && self.loaded_panels.loaded().is_some() && self.has_changes());
+        // Moving a panel opens its new parent
+        self.keep_open(ctx);
         if first_render {
             ctx.link().send_message(Msg::FetchPanels);
         }
     }
+}
+
+impl EditCabinet {
+    /// Keeps the stored panels opened in the route, so a link shows the same (new panels have
+    /// no id yet).
+    fn keep_open(&self, ctx: &Context<Self>) {
+        let mut open: Vec<i32> = self
+            .state
+            .opened()
+            .into_iter()
+            .filter_map(|key| match key {
+                IdOrNew::Id(id) => Some(id),
+                IdOrNew::Temporary(_) => None,
+            })
+            .collect();
+        open.sort_unstable();
+        let props = ctx.props();
+        if *open != *props.open {
+            let view = PlanView::Cabinet {
+                id: props.cabinet_id,
+                view: CabinetView::Edit { open: open.into() },
+            };
+            replace_view(ctx.link(), props.plan_id, view);
+        }
+    }
+}
+
+/// The tree with these stored panels opened.
+fn opened(open: &[i32]) -> TreeState<IdOrNew> {
+    let state = TreeState::default();
+    for id in open {
+        state.open(IdOrNew::Id(*id));
+    }
+    state
 }
 
 fn append_children(

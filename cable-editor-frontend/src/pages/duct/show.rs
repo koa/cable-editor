@@ -6,15 +6,15 @@ use crate::{
         plan_link::PlanLink,
     },
     error::FrontendError,
-    geo::map::{MapHolder, duct_line, fit_points, schacht_marker},
+    geo::map::{MapHolder, MapPart, duct_line, schacht_marker},
     graphql::authenticated::{
         cable_summary,
         current_user::Role,
         duct_details::{DuctDetails, fetch_duct_details},
         schacht_types::type_icon,
     },
-    pages::router::{CabinetView, MapSelection, PlanView},
-    util::{get_credentials, get_role, navigate},
+    pages::router::{CabinetView, DuctView, MapSelection, PlanView},
+    util::{get_credentials, get_role, navigate, replace_view},
 };
 use cable_editor_common::ObjectKind;
 use patternfly_yew::prelude::{DescriptionGroup, DescriptionList};
@@ -37,12 +37,16 @@ pub enum Msg {
     Data(DuctDetails),
     Error(FrontendError),
     OpenSchacht(i32),
+    /// The map moved or its background was chosen
+    MapChanged,
 }
 
 #[derive(Clone, PartialEq, Properties)]
 pub struct ShowDuctProps {
     pub plan_id: i32,
     pub duct_id: i32,
+    /// The part of the map of a link
+    pub map: MapPart,
 }
 
 impl Component for ShowDuct {
@@ -79,10 +83,25 @@ impl Component for ShowDuct {
                 );
                 false
             }
+            Msg::MapChanged => {
+                // Kept in the route, so a link shows the same
+                let map = self.map.part();
+                if map != ctx.props().map {
+                    let view = PlanView::Duct {
+                        id: ctx.props().duct_id,
+                        view: DuctView::Show { map },
+                    };
+                    replace_view(ctx.link(), ctx.props().plan_id, view);
+                }
+                false
+            }
         }
     }
 
     fn changed(&mut self, ctx: &Context<Self>, old_props: &Self::Properties) -> bool {
+        if ctx.props().map != old_props.map {
+            self.map.show_part(&ctx.props().map);
+        }
         if ctx.props().duct_id != old_props.duct_id {
             self.duct = Load::Pending;
             Self::fetch(ctx);
@@ -126,7 +145,12 @@ impl Component for ShowDuct {
         if !first_render {
             return;
         }
-        match self.map.create() {
+        let created = self.map.create().and_then(|()| {
+            self.map.show_part(&ctx.props().map);
+            self.map
+                .on_change(ctx.link().callback(|()| Msg::MapChanged))
+        });
+        match created {
             Ok(()) => self.show_duct(ctx),
             Err(error) => ctx.link().send_message(Msg::Error(error)),
         }
@@ -151,7 +175,7 @@ impl ShowDuct {
 
     /// Draws the duct and its Schächte, once both the map and the duct are there.
     fn show_duct(&mut self, ctx: &Context<Self>) {
-        let (Some(map), Load::Loaded(duct)) = (self.map.map().cloned(), &self.duct) else {
+        let (Some(_), Load::Loaded(duct)) = (self.map.map(), &self.duct) else {
             return;
         };
         let mut layers: Vec<leaflet::Layer> = Vec::new();
@@ -173,7 +197,7 @@ impl ShowDuct {
         let ends = [&duct.schacht_a, &duct.schacht_z]
             .into_iter()
             .filter_map(|end| end.location.as_ref());
-        fit_points(&map, duct.line.iter().flatten().chain(ends));
+        self.map.fit(duct.line.iter().flatten().chain(ends));
         self.map.replace_layers(layers);
     }
 }

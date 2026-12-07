@@ -388,6 +388,13 @@ impl<K: Hash + Eq> TreeState<K> {
     pub fn is_open(&self, k: &K) -> bool {
         self.0.borrow().open_parents.contains(k)
     }
+    /// The open rows.
+    pub fn opened(&self) -> Vec<K>
+    where
+        K: Clone,
+    {
+        self.0.borrow().open_parents.iter().cloned().collect()
+    }
 }
 
 impl<K: Hash + Eq> Default for TreeState<K> {
@@ -425,6 +432,9 @@ where
     pub state: TreeState<Key>,
     #[prop_or_default]
     pub row_event: Callback<Msg>,
+    /// A row was opened or closed (in `state`)
+    #[prop_or_default]
+    pub on_toggle: Callback<Key>,
     #[prop_or_default]
     pub class: Classes,
     #[prop_or_default]
@@ -475,7 +485,8 @@ where
                 false
             }
             TreeTableMsg::ToogleRow(row) => {
-                ctx.props().state.toggle(row);
+                ctx.props().state.toggle(row.clone());
+                ctx.props().on_toggle.emit(row);
                 true
             }
         }

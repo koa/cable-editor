@@ -96,7 +96,10 @@ impl ListDuct {
                     plan_id,
                     view: PlanView::Duct {
                         id: duct.id,
-                        view: view.clone().unwrap_or(DuctView::Show),
+                        // Another duct: its own map, fitted to it
+                        view: view
+                            .as_ref()
+                            .map_or(DuctView::show(), DuctView::without_state),
                     },
                 },
             })
@@ -114,7 +117,7 @@ impl ListDuct {
         let entries = DuctView::ALL
             .iter()
             .map(|entry| MenuEntry {
-                selected: entry == view,
+                selected: *entry == view.without_state(),
                 text: entry.title().into(),
                 target: AppRoute::Plan {
                     plan_id,

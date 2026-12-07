@@ -795,7 +795,7 @@ impl Map {
         let page = match key {
             IdOrNew::Id(id) => Some(html! {
                 <div class="map-page__actions">
-                    <PlanLink to={PlanView::Duct { id, view: DuctView::Show }}
+                    <PlanLink to={PlanView::Duct { id, view: DuctView::show() }}
                         class="pf-v6-c-button pf-m-link pf-m-inline">{"Seite der Trasse"}</PlanLink>
                 </div>
             }),

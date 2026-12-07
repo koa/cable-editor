@@ -54,7 +54,7 @@ pub fn CableLink(props: &ElementLinkProps) -> Html {
 pub fn DuctLink(props: &ElementLinkProps) -> Html {
     let to = PlanView::Duct {
         id: props.id,
-        view: DuctView::Show,
+        view: DuctView::show(),
     };
     element_link(to, props)
 }

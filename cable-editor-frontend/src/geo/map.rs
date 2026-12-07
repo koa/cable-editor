@@ -18,7 +18,7 @@ use std::{borrow::Cow, cell::RefCell, rc::Rc};
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 use web_sys::{AddEventListenerOptions, HtmlElement, TouchEvent};
 use yew::{Callback, NodeRef};
-use yew_nested_router::prelude::parameter_value::SimpleParameterValue;
+use yew_nested_router::prelude::{TargetParamSet, parameter_value::SimpleParameterValue};
 
 /// A component's map: its container, the map once created and the layers drawn for the
 /// component's current state, replaced as a whole. Dropping it removes the map.
@@ -31,6 +31,8 @@ pub struct MapHolder {
     backgrounds: Option<Backgrounds>,
     /// Must live as long as the map
     listeners: Vec<Closure<dyn Fn(JsValue)>>,
+    /// The map shows the part of a link, so it isn't fitted to what it shows
+    part_of_route: bool,
 }
 
 impl MapHolder {
@@ -91,6 +93,43 @@ impl MapHolder {
     pub fn set_background(&self, background: Background) {
         if let (Some(map), Some(backgrounds)) = (&self.map, &self.backgrounds) {
             backgrounds.show(map, background);
+        }
+    }
+
+    /// The part shown and the background, as the route keeps them.
+    pub fn part(&self) -> MapPart {
+        MapPart {
+            view: self.view(),
+            background: self.background(),
+        }
+    }
+
+    /// Shows the part and the background of the route, those it has.
+    pub fn show_part(&mut self, part: &MapPart) {
+        if self.map.is_none() {
+            return;
+        }
+        if let Some(background) = part.background {
+            self.set_background(background);
+        }
+        // Without a part (e.g. another object's page) the map is fitted to what it shows
+        self.part_of_route = part.view.is_some();
+        if let Some(view) = part.view {
+            self.set_view(view);
+        }
+    }
+
+    /// Whether the map shows the part of the route, which fitting it mustn't change.
+    pub fn shows_part_of_route(&self) -> bool {
+        self.part_of_route
+    }
+
+    /// Fits the map to the points, unless it shows the part of the route.
+    pub fn fit<'a>(&self, points: impl IntoIterator<Item = &'a GeoPoint>) {
+        if let Some(map) = &self.map
+            && !self.part_of_route
+        {
+            fit_points(map, points);
         }
     }
 
@@ -278,6 +317,25 @@ impl SimpleParameterValue for MapView {
         let center = self.center();
         format!("{}/{:.5}/{:.5}", self.zoom, center.lat(), center.lng()).into()
     }
+}
+
+/// The part of a map shown and its background, kept in the query of a page with a map, so a
+/// link shows the same (`ansicht`, `hintergrund`); missing, the page fits the map to what it
+/// shows and takes the background chosen last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, TargetParamSet)]
+pub struct MapPart {
+    #[target(query = "ansicht")]
+    pub view: Option<MapView>,
+    #[target(query = "hintergrund")]
+    pub background: Option<Background>,
+}
+
+impl MapPart {
+    /// Nothing kept: the page shows what it would by itself
+    pub const NONE: MapPart = MapPart {
+        view: None,
+        background: None,
+    };
 }
 
 /// A map's background, chosen with the control on every map; the map page keeps it in its

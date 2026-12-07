@@ -12,7 +12,7 @@ use crate::{
         recovery::RetryScope,
         user::{RequireRole, UserMenu},
     },
-    geo::map::{Background, MapView},
+    geo::map::{Background, MapPart, MapView},
     graphql::authenticated::{IdOrNew, current_user::Role, list_plans::BASELINE_PLAN_ID},
     pages::{
         cabinet::{edit::EditCabinetPanels, list::ListOfCabinets, overview::CabinetOverview},
@@ -90,7 +90,11 @@ pub enum AppRoute {
 
 #[derive(Debug, Clone, PartialEq, Eq, Target)]
 pub enum DuctView {
-    Show,
+    Show {
+        /// The part of its map shown
+        #[target(params)]
+        map: MapPart,
+    },
 }
 
 /// What the map shows selected, kept in the path so a link can select it
@@ -120,7 +124,11 @@ pub enum MapSelection {
 #[derive(Debug, Clone, PartialEq, Eq, Target)]
 pub enum CabinetView {
     Overview,
-    Edit,
+    /// Its panels, those with these ids opened in the tree
+    Edit {
+        #[target(query = "offen")]
+        open: Box<[i32]>,
+    },
 }
 #[derive(Debug, Clone, PartialEq, Eq, Target)]
 pub enum PanelView {
@@ -209,8 +217,11 @@ pub enum PlanView {
     CabinetType {
         id: i32,
     },
-    /// The delivery to the Leitungskataster (admins)
-    Leitungskataster,
+    /// The delivery to the Leitungskataster (admins), with the part of its map shown
+    Leitungskataster {
+        #[target(params)]
+        map: MapPart,
+    },
     /// The automatic sync to Netbox (admins)
     Netbox,
     /// The port usages not fitting their cables (admins, docs/datenpruefung.md)
@@ -240,7 +251,9 @@ impl PlanView {
             PlanView::ListOfCabinetTypes
             | PlanView::NewCabinetType { .. }
             | PlanView::CabinetType { .. } => ("Schachttyp".into(), PlanView::ListOfCabinetTypes),
-            PlanView::Leitungskataster => ("Leitungskataster".into(), PlanView::Leitungskataster),
+            PlanView::Leitungskataster { .. } => {
+                ("Leitungskataster".into(), PlanView::leitungskataster())
+            }
             PlanView::Netbox => ("Netbox".into(), PlanView::Netbox),
             PlanView::Datenpruefung => ("Datenprüfung".into(), PlanView::Datenpruefung),
         };
@@ -280,7 +293,7 @@ impl PlanView {
             (
                 "Lieferung",
                 &[
-                    ("Leitungskataster", PlanView::Leitungskataster),
+                    ("Leitungskataster", PlanView::leitungskataster()),
                     ("Netbox", PlanView::Netbox),
                 ],
             ),
@@ -418,6 +431,11 @@ impl PlanView {
         }
     }
 
+    /// The delivery to the Leitungskataster, its map fitted to the network.
+    pub const fn leitungskataster() -> Self {
+        PlanView::Leitungskataster { map: MapPart::NONE }
+    }
+
     /// The whole work order.
     pub const fn work_order() -> Self {
         PlanView::WorkOrder { schacht: None }
@@ -429,6 +447,15 @@ impl PlanView {
         match self {
             PlanView::Map { selection, .. } => PlanView::map_selecting(*selection),
             PlanView::WorkOrder { .. } => PlanView::work_order(),
+            PlanView::Leitungskataster { .. } => PlanView::leitungskataster(),
+            PlanView::Duct { id, view } => PlanView::Duct {
+                id: *id,
+                view: view.without_state(),
+            },
+            PlanView::Cabinet { id, view } => PlanView::Cabinet {
+                id: *id,
+                view: view.without_state(),
+            },
             view => view.clone(),
         }
     }
@@ -437,7 +464,7 @@ impl PlanView {
     pub fn required_role(&self) -> Role {
         match self {
             PlanView::Cabinet {
-                view: CabinetView::Edit,
+                view: CabinetView::Edit { .. },
                 ..
             }
             | PlanView::Map {
@@ -449,7 +476,7 @@ impl PlanView {
                 ..
             } => Role::Planner,
             PlanView::NewCabinetType { .. }
-            | PlanView::Leitungskataster
+            | PlanView::Leitungskataster { .. }
             | PlanView::Netbox
             | PlanView::Datenpruefung => Role::Admin,
             _ => Role::Reader,
@@ -474,7 +501,7 @@ impl PlanView {
                 html!(<CabinetTypeProperties {plan_id} typ={IdOrNew::Id(id)}/>)
             }
             PlanView::Duct { id, view } => view.content(plan_id, id),
-            PlanView::Leitungskataster => html!(<Leitungskataster {plan_id}/>),
+            PlanView::Leitungskataster { map } => html!(<Leitungskataster {plan_id} {map}/>),
             PlanView::Netbox => html!(<NetboxPage {plan_id}/>),
             PlanView::Datenpruefung => html!(<PortUsageIssuesPage {plan_id}/>),
         }
@@ -484,16 +511,28 @@ impl PlanView {
 impl DuctView {
     fn content(self, plan_id: i32, duct_id: i32) -> Html {
         match self {
-            DuctView::Show => html!(<ShowDuct {plan_id} {duct_id}/>),
+            DuctView::Show { map } => html!(<ShowDuct {plan_id} {duct_id} {map}/>),
         }
     }
 
     /// The views in the breadcrumb menu
-    pub const ALL: [DuctView; 1] = [DuctView::Show];
+    pub const ALL: [DuctView; 1] = [DuctView::show()];
+
+    /// The duct, its map fitted to it.
+    pub const fn show() -> Self {
+        DuctView::Show { map: MapPart::NONE }
+    }
+
+    /// The view without the state kept in its query.
+    pub fn without_state(&self) -> Self {
+        match self {
+            DuctView::Show { .. } => DuctView::show(),
+        }
+    }
 
     pub fn title(&self) -> &'static str {
         match self {
-            DuctView::Show => "Übersicht",
+            DuctView::Show { .. } => "Übersicht",
         }
     }
 }
@@ -502,17 +541,34 @@ impl CabinetView {
     fn content(self, plan_id: i32, cabinet_id: i32) -> Html {
         match self {
             CabinetView::Overview => html!(<CabinetOverview {plan_id} {cabinet_id}/>),
-            CabinetView::Edit => html!(<EditCabinetPanels {plan_id} {cabinet_id}/>),
+            CabinetView::Edit { open } => html!(<EditCabinetPanels {plan_id} {cabinet_id} {open}/>),
         }
     }
 
     /// The views in the breadcrumb menu
-    pub const ALL: [CabinetView; 2] = [CabinetView::Overview, CabinetView::Edit];
+    pub fn all() -> [CabinetView; 2] {
+        [CabinetView::Overview, CabinetView::edit()]
+    }
+
+    /// Its panels, the tree closed.
+    pub fn edit() -> Self {
+        CabinetView::Edit {
+            open: Box::default(),
+        }
+    }
+
+    /// The view without the state kept in its query.
+    pub fn without_state(&self) -> Self {
+        match self {
+            CabinetView::Overview => CabinetView::Overview,
+            CabinetView::Edit { .. } => CabinetView::edit(),
+        }
+    }
 
     pub fn title(&self) -> &'static str {
         match self {
             CabinetView::Overview => "Übersicht",
-            CabinetView::Edit => "Panels bearbeiten",
+            CabinetView::Edit { .. } => "Panels bearbeiten",
         }
     }
 }

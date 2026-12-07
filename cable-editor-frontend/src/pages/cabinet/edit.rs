@@ -13,6 +13,8 @@ use yew::{Component, Context, Html, Properties, html, platform::spawn_local};
 pub struct EditCabinetPanelsProps {
     pub plan_id: i32,
     pub cabinet_id: i32,
+    /// The panels opened in the tree, kept in the route
+    pub open: Box<[i32]>,
 }
 
 /// Editing the panels of a Schacht, separate from its overview (`overview.rs`).
@@ -72,10 +74,12 @@ impl Component for EditCabinetPanels {
         let EditCabinetPanelsProps {
             plan_id,
             cabinet_id,
+            ref open,
         } = *ctx.props();
+        let open = open.clone();
         html! {
             <PageLayout title={object_title("Panels bearbeiten", self.name.as_ref())}>
-                <EditCabinet {plan_id} {cabinet_id}/>
+                <EditCabinet {plan_id} {cabinet_id} {open}/>
             </PageLayout>
         }
     }

@@ -9,7 +9,7 @@ use crate::{
         page_layout::PageLayout,
     },
     error::FrontendError,
-    geo::map::{MapHolder, duct_line, fit_points, hover_text, lat_lng, schacht_marker},
+    geo::map::{MapHolder, MapPart, duct_line, hover_text, lat_lng, schacht_marker},
     graphql::authenticated::{
         lkmap::{
             DeliveryState, LkmapDelivery, LkmapExport, days_until, download_lkmap,
@@ -19,7 +19,7 @@ use crate::{
         schacht_types::type_icon,
     },
     pages::router::{CabinetView, PlanView},
-    util::{get_credentials, navigate, save_file, toast_error, toast_success},
+    util::{get_credentials, navigate, replace_view, save_file, toast_error, toast_success},
 };
 use js_sys::{Array, Date};
 use leaflet::{Polygon, PolylineOptions};
@@ -222,11 +222,15 @@ pub enum Msg {
     Changed(&'static str),
     OpenSchacht(i32),
     MapError(FrontendError),
+    /// The map moved or its background was chosen
+    MapChanged,
 }
 
 #[derive(Clone, PartialEq, Properties)]
 pub struct LeitungskatasterProps {
     pub plan_id: i32,
+    /// The part of the map of a link
+    pub map: MapPart,
 }
 
 impl Component for Leitungskataster {
@@ -315,7 +319,23 @@ impl Component for Leitungskataster {
                 self.export = Load::Failed(error);
                 true
             }
+            Msg::MapChanged => {
+                // Kept in the route, so a link shows the same
+                let map = self.map.part();
+                if map != ctx.props().map {
+                    let view = PlanView::Leitungskataster { map };
+                    replace_view(ctx.link(), ctx.props().plan_id, view);
+                }
+                false
+            }
         }
+    }
+
+    fn changed(&mut self, ctx: &Context<Self>, old_props: &Self::Properties) -> bool {
+        if ctx.props().map != old_props.map {
+            self.map.show_part(&ctx.props().map);
+        }
+        ctx.props().plan_id != old_props.plan_id
     }
 
     fn view(&self, ctx: &Context<Self>) -> Html {
@@ -341,7 +361,12 @@ impl Component for Leitungskataster {
         if !first_render {
             return;
         }
-        match self.map.create() {
+        let created = self.map.create().and_then(|()| {
+            self.map.show_part(&ctx.props().map);
+            self.map
+                .on_change(ctx.link().callback(|()| Msg::MapChanged))
+        });
+        match created {
             Ok(()) => self.show_on_map(ctx),
             Err(error) => ctx.link().send_message(Msg::MapError(error)),
         }
@@ -351,7 +376,7 @@ impl Component for Leitungskataster {
 impl Leitungskataster {
     /// Draws the perimeter and what is delivered, once both the map and the data are there.
     fn show_on_map(&mut self, ctx: &Context<Self>) {
-        let (Some(map), Load::Loaded(loaded)) = (self.map.map().cloned(), &self.export) else {
+        let (Some(_), Load::Loaded(loaded)) = (self.map.map(), &self.export) else {
             return;
         };
         let export = &loaded.export;
@@ -386,7 +411,7 @@ impl Leitungskataster {
             layers.push(marker.unchecked_into());
             points.push(location);
         }
-        fit_points(&map, points.iter());
+        self.map.fit(points.iter());
         self.map.replace_layers(layers);
     }
 }

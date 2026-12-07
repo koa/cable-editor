@@ -115,7 +115,10 @@ impl ListCabinet {
                     plan_id,
                     view: PlanView::Cabinet {
                         id: c.id,
-                        view: view.clone().unwrap_or(CabinetView::Overview),
+                        // Another Schacht: its own panels, none opened
+                        view: view
+                            .as_ref()
+                            .map_or(CabinetView::Overview, CabinetView::without_state),
                     },
                 },
             })
@@ -167,10 +170,11 @@ pub fn view_entries(
     cabinet_id: i32,
     current: Option<&CabinetView>,
 ) -> Box<[MenuEntry]> {
-    CabinetView::ALL
+    let current = current.map(CabinetView::without_state);
+    CabinetView::all()
         .iter()
         .map(|view| MenuEntry {
-            selected: current == Some(view),
+            selected: current.as_ref() == Some(view),
             text: view.title().into(),
             target: AppRoute::Plan {
                 plan_id,

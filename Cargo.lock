@@ -6223,7 +6223,7 @@ dependencies = [
 [[package]]
 name = "yew-nested-router"
 version = "0.9.0"
-source = "git+https://github.com/koa/yew-nested-router.git#783f0560159e39f6d5f689e93283731a9bd1da52"
+source = "git+https://github.com/koa/yew-nested-router.git#a313d17d4c01b026f7f91211844b707a1e27cda2"
 dependencies = [
  "gloo-events 0.3.0",
  "gloo-utils 0.3.0",
@@ -6242,7 +6242,7 @@ dependencies = [
 [[package]]
 name = "yew-nested-router-macros"
 version = "0.8.0"
-source = "git+https://github.com/koa/yew-nested-router.git#783f0560159e39f6d5f689e93283731a9bd1da52"
+source = "git+https://github.com/koa/yew-nested-router.git#a313d17d4c01b026f7f91211844b707a1e27cda2"
 dependencies = [
  "convert_case 0.6.0",
  "darling 0.20.11",

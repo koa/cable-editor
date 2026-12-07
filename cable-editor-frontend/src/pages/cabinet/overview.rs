@@ -179,7 +179,7 @@ impl CabinetOverview {
         let panels = schacht.panels();
         let edit_panels = PlanView::Cabinet {
             id: ctx.props().cabinet_id,
-            view: CabinetView::Edit,
+            view: CabinetView::edit(),
         };
         let role = get_role(ctx.link());
         let position = match schacht.position {
