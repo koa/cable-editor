@@ -359,7 +359,16 @@ const followed = (await gql('query($d:Int!){ duct(ductId:$d) { line { lat } } }'
 check('a Schacht moved on the map takes its duct along', followed.length === 3 && near(followed[2].lat, mapEnd.lat + 0.0001, 1e-7) && near(followed[1].lat, mapBend.lat, 1e-7), JSON.stringify(followed));
 await refused('saveMapChanges deletes a duct with cables only after the cable', save, { c: { deleteDucts: [idOf.d1] } },
   { code: 'MapChangeRefused', object: { kind: 'Duct', id: idOf.d1, new: null }, error: { code: 'DuctHasCables', cables: 1 } });
-await gql(save, { c: { deleteCables: [idOf.c1], deleteDucts: [idOf.d1], deleteSchaechte: [idOf.s1] } });
+await refused('saveMapChanges refuses a cable path with a gap', save, { c: {
+  cables: [{ object: { new: 'c2' }, name: 'Lücke', fibers: { bundleCount: 1, fiberCount: 12 }, path: [{ id: idOf.d1 }, { id: 1 }] }],
+} }, { code: 'MapChangeRefused', object: { kind: 'Cable', id: null, new: 'c2' }, error: { code: 'DuctsNotConnected', duct: idOf.d1, next: 1 } });
+await refused('saveMapChanges keeps the Schächte of a duct with cables', save, { c: { ducts: [newDuct({ id: idOf.d1 }, { id: 6 }, { id: 1 }, null)] } },
+  { code: 'MapChangeRefused', object: { kind: 'Duct', id: idOf.d1, new: null }, error: { code: 'DuctEndsFixed' } });
+// ... unless the cable leaves it in the same request
+await gql(save, { c: { ducts: [newDuct({ id: idOf.d1 }, { id: 6 }, { id: 1 }, null)], deleteCables: [idOf.c1] } });
+check('a duct takes other Schächte once its cable goes in the same request',
+  (await gql('query($d:Int!){ duct(ductId:$d) { schachtZ { id } } }', { d: idOf.d1 })).duct.schachtZ.id === 1);
+await gql(save, { c: { deleteDucts: [idOf.d1], deleteSchaechte: [idOf.s1] } });
 check('saveMapChanges deletes cable, duct and Schacht in order', (await schachtCount()) === mapBefore);
 
 // ---------------------------------------------------------------- owners

@@ -686,10 +686,12 @@ const root = {
     storeDelivery(row);
     return duct(row);
   },
-  updateDuct: ({ ductId, duct: input }) => {
+  // endsLater: saveMapChanges checks the cables after its other changes
+  updateDuct: ({ ductId, duct: input, endsLater }) => {
     const row = ductRows.find((r) => r.id === ductId);
+    if (!row) refuse('NotFound', { kind: 'Duct', id: ductId });
     const changes = ductFromInput(input);
-    if ((changes.a !== row.a || changes.z !== row.z) && duct(row).cables().length) {
+    if (!endsLater && (changes.a !== row.a || changes.z !== row.z) && duct(row).cables().length) {
       refuse('DuctEndsFixed');
     }
     Object.assign(row, changes);
@@ -759,6 +761,7 @@ const root = {
     const saved = JSON.stringify({ schachtRows, ductRows, cableRows, cablePaths, schachtOwner, schachtLage, ductOwner, deliveredDucts: [...deliveredDucts] });
     const ids = new Map();
     const created = [];
+    const endsChanged = [];
     const resolve = (ref) => (ref.id != null ? ref.id : ids.get(ref.new) ?? refuse('InvalidRequest'));
     const add = (ref, id) => {
       if (ref.new != null) { ids.set(ref.new, id); created.push({ new: ref.new, id }); }
@@ -784,7 +787,9 @@ const root = {
         const id = step('Duct', object, () => {
           const input = { ...change, schachtA: resolve(change.schachtA), schachtZ: resolve(change.schachtZ) };
           if (object.id == null) return root.createDuct({ duct: input, line, confirmed }).id;
-          root.updateDuct({ ductId: object.id, duct: input });
+          const before = ductRows.find((r) => r.id === object.id);
+          if (before && (before.a !== input.schachtA || before.z !== input.schachtZ)) endsChanged.push(object.id);
+          root.updateDuct({ ductId: object.id, duct: input, endsLater: true });
           if (line) root.setDuctLine({ ductId: object.id, line, confirmed });
           return object.id;
         });
@@ -805,8 +810,10 @@ const root = {
           const second = ducts.length > 1 ? ductRows.find((r) => r.id === ducts[1]) : null;
           let at = second && (first.a === second.a || first.a === second.z) ? first.z : first.a;
           const start = at;
-          for (const duct of ducts) {
+          for (const [index, duct] of ducts.entries()) {
             const r = ductRows.find((d) => d.id === duct);
+            if (!r) refuse('NotFound', { kind: 'Duct', id: duct });
+            if (r.a !== at && r.z !== at) refuse('DuctsNotConnected', { duct: ducts[index - 1], next: duct });
             at = r.a === at ? r.z : r.a;
           }
           row.splice(1, 6, name, fibers.bundleCount, fibers.fiberCount, row[4], start, at);
@@ -820,6 +827,12 @@ const root = {
           const attached = [baseUsage, ...Object.values(planUsage)].some((rows) => rows.some((u) => u[2] === id));
           if (attached) refuse('CableAttached', { plans: [{ plan: 'Ist-Zustand', ports: 1 }] });
           cableRows.splice(cableRows.findIndex((r) => r[0] === id), 1);
+          delete cablePaths[id];
+        });
+      }
+      for (const id of endsChanged) {
+        step('Duct', { id }, () => {
+          if (duct(ductRows.find((r) => r.id === id)).cables().length) refuse('DuctEndsFixed');
         });
       }
       for (const id of changes.deleteDucts) step('Duct', { id }, () => root.deleteDuct({ ductId: id }));

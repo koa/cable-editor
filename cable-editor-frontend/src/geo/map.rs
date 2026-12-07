@@ -10,9 +10,9 @@ use crate::{
 use gloo_timers::callback::Timeout;
 use js_sys::{Array, Function, Object, Reflect};
 use leaflet::{
-    CircleMarker, DragEvents, CircleOptions, Icon, LatLng, LatLngBounds, Layer, Map, MapOptions, Marker,
-    MarkerOptions, MouseEvent, MouseEvents, Polyline, PolylineOptions, TileLayer, TileLayerOptions,
-    Tooltip, TooltipOptions,
+    CircleMarker, CircleOptions, DragEvents, Icon, LatLng, LatLngBounds, Layer, Map, MapOptions,
+    Marker, MarkerOptions, MouseEvent, MouseEvents, Polyline, PolylineOptions, TileLayer,
+    TileLayerOptions, Tooltip, TooltipOptions,
 };
 use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
@@ -363,7 +363,9 @@ fn on_drag(marker: &Marker, drag: Drag) {
     let dragged = marker.clone();
     marker.on_drag(Box::new(move |_| moving(geo_point(&dragged.get_lat_lng()))));
     let dragged = marker.clone();
-    marker.on_drag_end(Box::new(move |_| dropped(geo_point(&dragged.get_lat_lng()))));
+    marker.on_drag_end(Box::new(move |_| {
+        dropped(geo_point(&dragged.get_lat_lng()))
+    }));
 }
 
 pub fn geo_point(point: &LatLng) -> GeoPoint {
@@ -399,7 +401,12 @@ pub fn handle(
 
 /// A round label with a short text, e.g. "+" on a duct a cable can take, "A" at a cable's
 /// start; `on_click` makes it clickable.
-pub fn badge(location: GeoPoint, class: &str, text: &str, on_click: Option<Box<dyn Fn()>>) -> Layer {
+pub fn badge(
+    location: GeoPoint,
+    class: &str,
+    text: &str,
+    on_click: Option<Box<dyn Fn()>>,
+) -> Layer {
     let options = MarkerOptions::default();
     if let Ok(icon) = div_icon_with(class, 22.0, Some(&JsValue::from_str(text))) {
         options.set_icon(icon);
@@ -455,7 +462,9 @@ pub fn duct_hit_line_at(line: &[GeoPoint], on_click: impl Fn(GeoPoint) + 'static
     options.set_weight(20.0);
     options.set_bubbling_mouse_events(false);
     let hit = Polyline::new_with_options(&points(line), &options);
-    hit.on_click(Box::new(move |event: MouseEvent| on_click(geo_point(&event.lat_lng()))));
+    hit.on_click(Box::new(move |event: MouseEvent| {
+        on_click(geo_point(&event.lat_lng()))
+    }));
     hit
 }
 
@@ -486,7 +495,11 @@ pub fn fit_points_above<'a>(
 pub fn pan_inside_above(map: &Map, point: GeoPoint, covered: f64) {
     let options = Object::new();
     set_option(&options, "paddingTopLeft", &padding(16.0, 16.0));
-    set_option(&options, "paddingBottomRight", &padding(16.0, covered + 16.0));
+    set_option(
+        &options,
+        "paddingBottomRight",
+        &padding(16.0, covered + 16.0),
+    );
     map.pan_inside_with_options(&lat_lng(point), &options);
 }
 

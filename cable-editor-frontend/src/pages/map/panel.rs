@@ -15,7 +15,7 @@ use crate::{
         select::Select,
     },
     error::FrontendError,
-    geo::coordinates::{CoordinateSystem, Check, check, format_lv95, parse_number, split_pair},
+    geo::coordinates::{Check, CoordinateSystem, check, format_lv95, parse_number, split_pair},
     graphql::authenticated::{
         Genauigkeit, IdOrNew, list_plans::BASELINE_PLAN_ID, schacht_properties::PositionInput,
         schacht_types::icon_src,
@@ -165,7 +165,10 @@ impl Map {
             } else {
                 "Tippe auf eine Trasse mit +, um den Weg zu verlängern, oder auf ein Ende mit −, um es wegzunehmen."
             };
-            (text.to_string(), vec![button("Fertig", || Msg::EditCablePath(false))])
+            (
+                text.to_string(),
+                vec![button("Fertig", || Msg::EditCablePath(false))],
+            )
         } else {
             match &self.tool {
                 Tool::PlaceSchacht => (
@@ -183,7 +186,9 @@ impl Map {
                     let mut buttons = Vec::new();
                     if !points.is_empty() {
                         buttons.push(button("Letzten Punkt entfernen", || Msg::UndoPoint));
-                        buttons.push(button("Letzten Punkt als neuen Schacht", || Msg::LastPointAsSchacht));
+                        buttons.push(button("Letzten Punkt als neuen Schacht", || {
+                            Msg::LastPointAsSchacht
+                        }));
                     }
                     buttons.push(button("Abbrechen", || Msg::CancelTool));
                     (
@@ -351,7 +356,8 @@ impl Map {
         state: Option<(Kind, IdOrNew)>,
     ) -> Html {
         let label = state.and_then(|(kind, key)| self.state_label(kind, key));
-        let close = !matches!(self.selected, Selected::Nothing) || !matches!(self.tool, Tool::Select);
+        let close =
+            !matches!(self.selected, Selected::Nothing) || !matches!(self.tool, Tool::Select);
         let onclick = ctx.link().callback(|_| Msg::CancelTool);
         let onclose = ctx.link().callback(|_| Msg::Select(Selected::Nothing));
         html! {
@@ -379,7 +385,11 @@ impl Map {
             ("wird gelöscht", Color::Red)
         } else if model.is_new(kind, key) {
             ("neu", Color::Blue)
-        } else if model.changes().iter().any(|c| c.kind == kind && c.key == key) {
+        } else if model
+            .changes()
+            .iter()
+            .any(|c| c.kind == kind && c.key == key)
+        {
             ("geändert", Color::Yellow)
         } else {
             return None;
@@ -510,7 +520,11 @@ impl Map {
 
     fn schacht_button(&self, ctx: &Context<Self>, model: &Model, key: IdOrNew) -> Html {
         let name = model.schacht_name(key);
-        let name = if name.trim().is_empty() { "Neuer Schacht".to_string() } else { name };
+        let name = if name.trim().is_empty() {
+            "Neuer Schacht".to_string()
+        } else {
+            name
+        };
         html! {
             <Button variant={ButtonVariant::InlineLink}
                 onclick={ctx.link().callback(move |_| Msg::Select(Selected::Schacht(key)))}>
@@ -554,7 +568,12 @@ impl Map {
         } else {
             schacht.name.trim().to_string()
         };
-        let head = self.head(ctx, typ.map(|t| t.icon.as_str()), title, Some((Kind::Schacht, key)));
+        let head = self.head(
+            ctx,
+            typ.map(|t| t.icon.as_str()),
+            title,
+            Some((Kind::Schacht, key)),
+        );
         let stored = self.data.as_ref().and_then(|data| match key {
             IdOrNew::Id(id) => data.schaechte.iter().find(|s| s.id == id),
             IdOrNew::Temporary(_) => None,
@@ -619,7 +638,10 @@ impl Map {
             .saved_schacht(key)
             .is_some_and(|saved| saved.location != schacht.location);
         let lage_help = moved.then(|| {
-            FormHelperText::from(("Verschoben: stimmt die Lagebestimmung noch?", InputState::Warning))
+            FormHelperText::from((
+                "Verschoben: stimmt die Lagebestimmung noch?",
+                InputState::Warning,
+            ))
         });
         let name_help = schacht
             .name
@@ -628,7 +650,15 @@ impl Map {
             .then(|| FormHelperText::from(("Der Name fehlt", InputState::Error)));
         let delete = self.can_delete(ctx).then(|| {
             let reason = (!ducts.is_empty()).then(|| {
-                format!("Hat noch {}; zuerst {} löschen.", if ducts.len() == 1 { "eine Trasse".to_string() } else { format!("{} Trassen", ducts.len()) }, if ducts.len() == 1 { "sie" } else { "diese" })
+                format!(
+                    "Hat noch {}; zuerst {} löschen.",
+                    if ducts.len() == 1 {
+                        "eine Trasse".to_string()
+                    } else {
+                        format!("{} Trassen", ducts.len())
+                    },
+                    if ducts.len() == 1 { "sie" } else { "diese" }
+                )
             });
             self.delete_button(ctx, reason)
         });
@@ -667,12 +697,18 @@ impl Map {
         let link = ctx.link();
         let state = match &self.position.state {
             PositionState::Idle => None,
-            PositionState::Converting => Some(html!(<p class="map-page__note">{"Wird umgerechnet …"}</p>)),
-            PositionState::Invalid(reason) => Some(html!(<p class="map-page__error">{reason.clone()}</p>)),
+            PositionState::Converting => {
+                Some(html!(<p class="map-page__note">{"Wird umgerechnet …"}</p>))
+            }
+            PositionState::Invalid(reason) => {
+                Some(html!(<p class="map-page__error">{reason.clone()}</p>))
+            }
             PositionState::Proposal { reason, position } => {
                 let position = *position;
                 let values = match position {
-                    PositionInput::Lv95(p) => format!("{} / {}", format_lv95(p.e), format_lv95(p.n)),
+                    PositionInput::Lv95(p) => {
+                        format!("{} / {}", format_lv95(p.e), format_lv95(p.n))
+                    }
                     PositionInput::Wgs84(p) => format!("{:.6}, {:.6}", p.lat, p.lng),
                 };
                 Some(html! {
@@ -744,7 +780,12 @@ impl Map {
     fn view_duct(&self, ctx: &Context<Self>, model: &Model, duct: &Duct) -> Html {
         let link = ctx.link();
         let key = duct.key;
-        let head = self.head(ctx, None, format!("Trasse {}", model.duct_title(duct)), Some((Kind::Duct, key)));
+        let head = self.head(
+            ctx,
+            None,
+            format!("Trasse {}", model.duct_title(duct)),
+            Some((Kind::Duct, key)),
+        );
         let cables: Vec<&Cable> = model.cables_in(key).collect();
         let length = match model.length(duct) {
             Some(length) => format!("{length:.1} m"),
@@ -804,24 +845,41 @@ impl Map {
         }
         let schaechte: Box<[(IdOrNew, String)]> = model
             .schaechte()
-            .map(|s| (s.key, if s.name.trim().is_empty() { "Neuer Schacht".to_string() } else { s.name.clone() }))
+            .map(|s| {
+                (
+                    s.key,
+                    if s.name.trim().is_empty() {
+                        "Neuer Schacht".to_string()
+                    } else {
+                        s.name.clone()
+                    },
+                )
+            })
             .collect();
         let fixed = !cables.is_empty();
         let ends_help = fixed.then(|| {
-            FormHelperText::from(if cables.len() == 1 {
-                "Fest, solange ein Kabel hindurchläuft".to_string()
-            } else {
-                format!("Fest, solange {} Kabel hindurchlaufen", cables.len())
-            }.as_str())
+            FormHelperText::from(
+                if cables.len() == 1 {
+                    "Fest, solange ein Kabel hindurchläuft".to_string()
+                } else {
+                    format!("Fest, solange {} Kabel hindurchlaufen", cables.len())
+                }
+                .as_str(),
+            )
         });
-        let placeholder = format!("{} – {}", model.schacht_name(duct.a), model.schacht_name(duct.z));
+        let placeholder = format!(
+            "{} – {}",
+            model.schacht_name(duct.a),
+            model.schacht_name(duct.z)
+        );
         let checked = if duct.leitungskataster {
             CheckboxState::Checked
         } else {
             CheckboxState::Unchecked
         };
         let delete = self.can_delete(ctx).then(|| {
-            let reason = fixed.then(|| "Kabel laufen hindurch; zuerst ihren Weg ändern.".to_string());
+            let reason =
+                fixed.then(|| "Kabel laufen hindurch; zuerst ihren Weg ändern.".to_string());
             self.delete_button(ctx, reason)
         });
         html! {
@@ -881,7 +939,8 @@ impl Map {
         let link = ctx.link();
         let stored_ends = matches!((duct.a, duct.z), (IdOrNew::Id(_), IdOrNew::Id(_)))
             && [duct.a, duct.z].iter().all(|key| {
-                model.schacht(*key).map(|s| s.location) == model.saved_schacht(*key).map(|s| s.location)
+                model.schacht(*key).map(|s| s.location)
+                    == model.saved_schacht(*key).map(|s| s.location)
             });
         let file = self.file.as_ref().map(|file| self.view_file(ctx, file));
         html! {
@@ -961,7 +1020,12 @@ impl Map {
     fn view_cable(&self, ctx: &Context<Self>, model: &Model, cable: &Cable) -> Html {
         let link = ctx.link();
         let key = cable.key;
-        let head = self.head(ctx, None, format!("Kabel {}", Model::cable_title(cable)), Some((Kind::Cable, key)));
+        let head = self.head(
+            ctx,
+            None,
+            format!("Kabel {}", Model::cable_title(cable)),
+            Some((Kind::Cable, key)),
+        );
         let sequence = model.sequence(cable);
         let length: f64 = cable
             .path
@@ -1063,19 +1127,33 @@ fn selected(kind: Kind, key: IdOrNew) -> Selected {
 /// A typed position, LV95 or WGS84 as the numbers suggest; what is wrong with it otherwise.
 pub(super) fn parse_position(text: &str) -> Result<PositionInput, PositionState> {
     let (first, second) = split_pair(text).ok_or_else(|| {
-        PositionState::Invalid("Bitte beide Werte eingeben, z. B. 2 709 812 / 1 262 154".to_string())
+        PositionState::Invalid(
+            "Bitte beide Werte eingeben, z. B. 2 709 812 / 1 262 154".to_string(),
+        )
     })?;
     let (Some(first), Some(second)) = (parse_number(&first), parse_number(&second)) else {
-        return Err(PositionState::Invalid("Bitte beide Werte als Zahl eingeben".to_string()));
+        return Err(PositionState::Invalid(
+            "Bitte beide Werte als Zahl eingeben".to_string(),
+        ));
     };
     let lv95 = check(CoordinateSystem::Lv95, first, second);
     let checked = match lv95 {
         Check::Valid(..) | Check::Proposal { .. } => (CoordinateSystem::Lv95, lv95),
-        Check::Invalid(_) => (CoordinateSystem::Wgs84, check(CoordinateSystem::Wgs84, first, second)),
+        Check::Invalid(_) => (
+            CoordinateSystem::Wgs84,
+            check(CoordinateSystem::Wgs84, first, second),
+        ),
     };
     match checked {
         (system, Check::Valid(first, second)) => Ok(system.input(first, second)),
-        (system, Check::Proposal { reason, first, second }) => Err(PositionState::Proposal {
+        (
+            system,
+            Check::Proposal {
+                reason,
+                first,
+                second,
+            },
+        ) => Err(PositionState::Proposal {
             reason,
             position: system.input(first, second),
         }),

@@ -6,7 +6,7 @@
 
 use super::{
     cable::{self, CableStructureInput},
-    duct::{self, DuctInput},
+    duct::{self, DuctInput, EndsCheck},
     schacht::{self, SchachtInput},
 };
 use crate::{
@@ -28,9 +28,10 @@ pub struct MapMutation;
 
 #[Object]
 impl MapMutation {
-    /// Saves what the map collected, in this order: Schächte, ducts, cables, then the deletions
-    /// of cables, ducts and Schächte. Returns the ids the new objects got. Deleting needs an
-    /// admin.
+    /// Saves what the map collected, in this order: Schächte, ducts, cables, the deletions of
+    /// cables, then whether cables still run through a duct whose Schächte changed (they may
+    /// have left it in the same request), then the deletions of ducts and Schächte. Returns the
+    /// ids the new objects got. Deleting needs an admin.
     #[graphql(guard = "RoleGuard(Role::Planner)")]
     async fn save_map_changes(
         &self,
@@ -46,6 +47,8 @@ impl MapMutation {
         let mut connection = authenticated::get_connection(ctx).await?;
         let connection = &mut *connection;
         let mut created = Created::default();
+        // Stored ducts whose Schächte changed: no cable may run through them in the end
+        let mut ends_changed = Vec::new();
 
         for change in changes.schaechte {
             let object = map_object(ObjectKind::Schacht, &change.object);
@@ -71,7 +74,11 @@ impl MapMutation {
                 };
                 match &change.object {
                     MapRef::Id(id) => {
-                        let duct = duct::update(connection, *id, input).await?;
+                        let (duct, changed) =
+                            duct::update(connection, *id, input, EndsCheck::Later).await?;
+                        if changed {
+                            ends_changed.push(duct.id);
+                        }
                         if let Some(line) = &change.line {
                             duct::set_line(connection, duct.id, Some(line), change.confirmed)
                                 .await?;
@@ -130,6 +137,11 @@ impl MapMutation {
             cable::delete(connection, id)
                 .await
                 .map_err(|error| refused(error, stored(ObjectKind::Cable, id)))?;
+        }
+        for id in ends_changed {
+            duct::check_ends_free(connection, id)
+                .await
+                .map_err(|error| refused(error, stored(ObjectKind::Duct, id)))?;
         }
         for id in changes.delete_ducts {
             duct::delete(connection, id)

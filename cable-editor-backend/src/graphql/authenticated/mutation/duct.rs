@@ -13,10 +13,10 @@ use crate::{
 };
 use async_graphql::{Context, InputObject, Object};
 use cable_editor_common::{
-    UserError,
+    ObjectKind, UserError,
     limits::{MAX_DESCRIPTION, MAX_MILLIMETRES},
 };
-use diesel::{ExpressionMethods, HasQuery, QueryDsl, SelectableHelper};
+use diesel::{ExpressionMethods, HasQuery, OptionalExtension, QueryDsl, SelectableHelper};
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use postgis_diesel::types::{GeometryContainer, LineString, Point};
 
@@ -47,7 +47,9 @@ impl DuctMutation {
         duct: DuctInput,
     ) -> ApiResult<Duct> {
         let mut connection = authenticated::get_connection(ctx).await?;
-        update(&mut connection, duct_id, duct).await
+        Ok(update(&mut connection, duct_id, duct, EndsCheck::Now)
+            .await?
+            .0)
     }
     /// The course from a file (see `checkDuctLine`), or none: a straight line. An end further
     /// than 10 m from its Schacht needs `confirmed`.
@@ -101,22 +103,29 @@ pub(super) async fn create(
         .await?)
 }
 
-/// See `updateDuct`.
+/// When `update` checks that no cable runs through a duct whose Schächte change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum EndsCheck {
+    Now,
+    /// The caller checks after its other changes (`saveMapChanges`: cables may leave it first)
+    Later,
+}
+
+/// See `updateDuct`; also tells whether its Schächte changed.
 pub(super) async fn update(
     connection: &mut AsyncPgConnection,
     duct_id: i32,
     duct: DuctInput,
-) -> ApiResult<Duct> {
+    ends_check: EndsCheck,
+) -> ApiResult<(Duct, bool)> {
     let description = duct.checked_description()?;
     duct.check_delivery(connection).await?;
-    let stored: Duct = Duct::query()
-        .filter(schema::trasse::id.eq(duct_id))
-        .first(connection)
-        .await?;
+    let stored = stored_duct(connection, duct_id).await?;
     let mut geom = stored_line_of(&stored);
-    if (stored.schacht_a, stored.schacht_z) != (duct.schacht_a, duct.schacht_z) {
-        if duct_cable_count(connection, duct_id).await? > 0 {
-            return Err(UserError::DuctEndsFixed.into());
+    let ends_changed = (stored.schacht_a, stored.schacht_z) != (duct.schacht_a, duct.schacht_z);
+    if ends_changed {
+        if ends_check == EndsCheck::Now {
+            check_ends_free(connection, duct_id).await?;
         }
         if let Some(line) = geom {
             let a = duct_line::schacht_position(connection, duct.schacht_a).await?;
@@ -124,7 +133,7 @@ pub(super) async fn update(
             geom = duct_line::stored_line(&duct_line::fit(line.points, &a, &z)?);
         }
     }
-    Ok(diesel::update(schema::trasse::table.find(duct_id))
+    let updated = diesel::update(schema::trasse::table.find(duct_id))
         .set((
             schema::trasse::schacht_a.eq(duct.schacht_a),
             schema::trasse::schacht_z.eq(duct.schacht_z),
@@ -137,7 +146,35 @@ pub(super) async fn update(
         ))
         .returning(Duct::as_returning())
         .get_result(connection)
-        .await?)
+        .await?;
+    Ok((updated, ends_changed))
+}
+
+/// The Schächte of a duct can't change while cables run through it.
+pub(super) async fn check_ends_free(
+    connection: &mut AsyncPgConnection,
+    duct_id: i32,
+) -> ApiResult<()> {
+    if duct_cable_count(connection, duct_id).await? > 0 {
+        return Err(UserError::DuctEndsFixed.into());
+    }
+    Ok(())
+}
+
+/// The stored duct, refused as not found if there is none (e.g. deleted meanwhile).
+async fn stored_duct(connection: &mut AsyncPgConnection, duct_id: i32) -> ApiResult<Duct> {
+    Duct::query()
+        .filter(schema::trasse::id.eq(duct_id))
+        .first(connection)
+        .await
+        .optional()?
+        .ok_or_else(|| {
+            UserError::NotFound {
+                kind: ObjectKind::Duct,
+                id: duct_id.into(),
+            }
+            .into()
+        })
 }
 
 /// See `setDuctLine`.
@@ -147,13 +184,17 @@ pub(super) async fn set_line(
     line: Option<&LineInput>,
     confirmed: bool,
 ) -> ApiResult<Duct> {
-    let stored: Duct = Duct::query()
-        .filter(schema::trasse::id.eq(duct_id))
-        .first(connection)
-        .await?;
+    let stored = stored_duct(connection, duct_id).await?;
     let geom = match line {
         Some(line) => {
-            checked_line(connection, stored.schacht_a, stored.schacht_z, line, confirmed).await?
+            checked_line(
+                connection,
+                stored.schacht_a,
+                stored.schacht_z,
+                line,
+                confirmed,
+            )
+            .await?
         }
         None => None,
     };

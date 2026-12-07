@@ -159,6 +159,8 @@ pub struct Map {
     sheet_open: bool,
     /// Show the selection after the next render, which may have opened the sheet
     reveal: bool,
+    /// Something is being dragged on the map
+    dragging: bool,
     /// When an object on the map was clicked last (ms): a click on a Schacht's name reaches the
     /// map as well, which then mustn't count
     object_clicked: f64,
@@ -196,7 +198,7 @@ pub enum Msg {
     Undelete,
     PlaceOnMap,
     Locate,
-    Located(GeoPoint),
+    Located(IdOrNew, GeoPoint),
     LocateFailed(String),
     PositionText(String),
     ApplyPosition(Option<PositionInput>),
@@ -209,6 +211,36 @@ pub enum Msg {
     FileChecked(u32, Result<DuctLineCheck, FrontendError>),
     ApplyFile,
     DiscardFile,
+}
+
+impl Msg {
+    /// Whether it changes the model (or starts to), which waits while saving.
+    fn changes_model(&self) -> bool {
+        matches!(
+            self,
+            Msg::MapClicked(_)
+                | Msg::SchachtClicked(_)
+                | Msg::DuctClicked(..)
+                | Msg::Dragging(..)
+                | Msg::Dropped(..)
+                | Msg::RemoveVertex
+                | Msg::SetTool(_)
+                | Msg::NewCable
+                | Msg::UndoPoint
+                | Msg::LastPointAsSchacht
+                | Msg::EditCablePath(_)
+                | Msg::Edit(_)
+                | Msg::Revert(..)
+                | Msg::Discard
+                | Msg::Delete
+                | Msg::Undelete
+                | Msg::PlaceOnMap
+                | Msg::Located(..)
+                | Msg::ApplyPosition(_)
+                | Msg::StraightLine
+                | Msg::ApplyFile
+        )
+    }
 }
 
 #[derive(Clone, PartialEq, Properties)]
@@ -251,6 +283,7 @@ impl Component for Map {
             wide: is_wide_screen(),
             sheet_open: Selected::from(selection) != Selected::Nothing,
             reveal: false,
+            dragging: false,
             object_clicked: 0.0,
             unsaved: Unsaved::new(ctx.link()),
             _resize: resize,
@@ -260,8 +293,15 @@ impl Component for Map {
     }
 
     fn update(&mut self, ctx: &Context<Self>, msg: Self::Message) -> bool {
+        // What is saved is what was there when „Speichern“ was pressed; the new data replaces
+        // the model afterwards, so changes meanwhile would be lost
+        if self.saving && msg.changes_model() {
+            // A marker dropped meanwhile goes back where it was
+            return matches!(msg, Msg::Dropped(..));
+        }
         match msg {
             Msg::Data(data) => {
+                let first = self.model.is_none();
                 let model = Model::from_data(&data);
                 self.data = Some(Rc::new(data));
                 self.model = Some(model);
@@ -277,6 +317,9 @@ impl Component for Map {
                     )
                 {
                     self.selected = Selected::Nothing;
+                }
+                if first {
+                    self.start_from_path(ctx, ctx.props().selection);
                 }
                 self.fit(ctx);
             }
@@ -306,10 +349,14 @@ impl Component for Map {
                 }
             }
             Msg::Dragging(target, point) => {
+                self.dragging = true;
                 self.draw_preview(target, point);
                 return false;
             }
-            Msg::Dropped(target, point) => self.dropped(ctx, target, point),
+            Msg::Dropped(target, point) => {
+                self.dragging = false;
+                self.dropped(ctx, target, point);
+            }
             Msg::VertexClicked(index) => {
                 self.vertex = (self.vertex != Some(index)).then_some(index);
             }
@@ -378,18 +425,20 @@ impl Component for Map {
                 }
             }
             Msg::Locate => {
+                let Selected::Schacht(key) = self.selected else {
+                    return false;
+                };
                 self.locating = true;
-                if let Err(error) = locate(ctx) {
+                if let Err(error) = locate(ctx, key) {
                     self.locating = false;
                     toast_error(ctx.link(), "Standort konnte nicht geladen werden", error);
                 }
             }
-            Msg::Located(point) => {
+            // The Schacht asked for, though another may be selected by now
+            Msg::Located(key, point) => {
                 self.locating = false;
-                if let Selected::Schacht(key) = self.selected {
-                    self.move_schacht(ctx, key, point);
-                    self.reveal = true;
-                }
+                self.move_schacht(ctx, key, point);
+                self.reveal = self.selected == Selected::Schacht(key);
             }
             Msg::LocateFailed(error) => {
                 self.locating = false;
@@ -485,8 +534,13 @@ impl Component for Map {
                 }
             }
             Msg::ApplyFile => {
-                if let (Selected::Duct(key), Some(FileImport { check: Some(Ok(check)), .. })) =
-                    (self.selected, self.file.take())
+                if let (
+                    Selected::Duct(key),
+                    Some(FileImport {
+                        check: Some(Ok(check)),
+                        ..
+                    }),
+                ) = (self.selected, self.file.take())
                     && let Some(duct) = self.model.as_mut().and_then(|m| m.duct_mut(key))
                 {
                     duct.inner = match check.line.as_slice() {
@@ -542,7 +596,10 @@ impl Component for Map {
             // The sheet or the panel may have changed the map's size
             map.invalidate_size(false);
         }
-        self.redraw(ctx);
+        // Drawing anew would replace the marker being dragged, which would then never be dropped
+        if !self.dragging {
+            self.redraw(ctx);
+        }
         if std::mem::take(&mut self.reveal) {
             self.reveal_selection();
         }
@@ -582,7 +639,8 @@ impl Map {
                     points: Vec::new(),
                 }
             }
-            MapSelection::NewCable => ctx.link().send_message(Msg::NewCable),
+            // Without data yet, `Msg::Data` starts it
+            MapSelection::NewCable => self.new_cable(),
             _ => {}
         }
         if !matches!(self.tool, Tool::Select) {
@@ -629,8 +687,13 @@ impl Map {
             return;
         }
         self.select_local(selected);
+        self.sync_path(ctx);
+    }
+
+    /// Puts the selection into the path, if it is stored or nothing.
+    fn sync_path(&self, ctx: &Context<Self>) {
         // A new object isn't in the path (it has no id yet), which keeps what it held
-        let selection = match selected {
+        let selection = match self.selected {
             Selected::Schacht(IdOrNew::Id(id)) => MapSelection::Schacht { id },
             Selected::Duct(IdOrNew::Id(id)) => MapSelection::Duct { id },
             Selected::Cable(IdOrNew::Id(id)) => MapSelection::Cable { id },
@@ -971,7 +1034,11 @@ impl Map {
         });
     }
 
-    fn saved(&mut self, ctx: &Context<Self>, result: Result<Vec<CreatedObject>, FrontendError>) -> bool {
+    fn saved(
+        &mut self,
+        ctx: &Context<Self>,
+        result: Result<Vec<CreatedObject>, FrontendError>,
+    ) -> bool {
         match result {
             Ok(created) => {
                 let count = self.model.as_ref().map_or(0, |m| m.changes().len());
@@ -997,9 +1064,9 @@ impl Map {
                     Selected::Cable(key) => Selected::Cable(stored(key)),
                     Selected::Nothing => Selected::Nothing,
                 };
-                // Deleted objects aren't there any more after the new data
-                self.selected = Selected::Nothing;
-                self.select(ctx, selected);
+                // Deleted objects aren't there any more after the new data, nor in the path
+                self.select_local(selected);
+                self.sync_path(ctx);
                 Self::fetch(ctx);
             }
             Err(error) => {
@@ -1021,7 +1088,11 @@ impl Map {
                         self.reveal = true;
                     }
                 }
-                toast_error(ctx.link(), "Änderungen konnten nicht gespeichert werden", &error);
+                toast_error(
+                    ctx.link(),
+                    "Änderungen konnten nicht gespeichert werden",
+                    &error,
+                );
             }
         }
         true
@@ -1175,7 +1246,7 @@ fn changes_text(count: usize) -> String {
 }
 
 /// Asks the device for its location; the answer comes as `Msg::Located` or `Msg::LocateFailed`.
-fn locate(ctx: &Context<Map>) -> Result<(), String> {
+fn locate(ctx: &Context<Map>, key: IdOrNew) -> Result<(), String> {
     let geolocation = gloo_utils::window()
         .navigator()
         .geolocation()
@@ -1184,10 +1255,13 @@ fn locate(ctx: &Context<Map>) -> Result<(), String> {
     let on_success = Closure::once_into_js(move |position: JsValue| {
         let position: Position = position.unchecked_into();
         let coords = position.coords();
-        scope.send_message(Msg::Located(GeoPoint {
-            lat: coords.latitude(),
-            lng: coords.longitude(),
-        }));
+        scope.send_message(Msg::Located(
+            key,
+            GeoPoint {
+                lat: coords.latitude(),
+                lng: coords.longitude(),
+            },
+        ));
     });
     let scope = ctx.link().clone();
     let on_error = Closure::once_into_js(move |error: JsValue| {

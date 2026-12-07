@@ -12,8 +12,10 @@ use crate::{
     graphql::geo::{self, PositionInput},
 };
 use async_graphql::{Context, InputObject, Object};
-use cable_editor_common::{UserError, limits::MAX_NAME};
-use diesel::{BoolExpressionMethods, ExpressionMethods, QueryDsl, SelectableHelper};
+use cable_editor_common::{ObjectKind, UserError, limits::MAX_NAME};
+use diesel::{
+    BoolExpressionMethods, ExpressionMethods, OptionalExtension, QueryDsl, SelectableHelper,
+};
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use postgis_diesel::types::Point;
 
@@ -73,7 +75,7 @@ pub(super) async fn update(
     schacht: SchachtInput,
 ) -> ApiResult<Schacht> {
     let values = schacht.values(connection).await?;
-    Ok(diesel::update(schema::schacht::table.find(schacht_id))
+    diesel::update(schema::schacht::table.find(schacht_id))
         .set((
             schema::schacht::name.eq(values.name),
             schema::schacht::typ.eq(values.typ),
@@ -83,7 +85,16 @@ pub(super) async fn update(
         ))
         .returning(Schacht::as_returning())
         .get_result(connection)
-        .await?)
+        .await
+        .optional()?
+        // E.g. deleted meanwhile
+        .ok_or_else(|| {
+            UserError::NotFound {
+                kind: ObjectKind::Schacht,
+                id: schacht_id.into(),
+            }
+            .into()
+        })
 }
 
 /// See `deleteSchacht`.

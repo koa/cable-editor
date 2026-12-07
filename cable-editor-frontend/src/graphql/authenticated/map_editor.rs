@@ -5,8 +5,7 @@ use crate::{
     error::FrontendError,
     graphql::{
         authenticated::{
-            DateTime, Genauigkeit, GeoPoint, Lv95Point, schema,
-            schacht_properties::SchachtInput,
+            DateTime, Genauigkeit, GeoPoint, Lv95Point, schacht_properties::SchachtInput, schema,
         },
         mutate, query,
     },

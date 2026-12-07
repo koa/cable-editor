@@ -213,7 +213,9 @@ impl PlanView {
                 ("Schacht".into(), PlanView::ListOfCabinets)
             }
             PlanView::ListOfCables => ("Kabel".into(), PlanView::ListOfCables),
-            PlanView::Duct { .. } | PlanView::ListOfDucts => ("Trasse".into(), PlanView::ListOfDucts),
+            PlanView::Duct { .. } | PlanView::ListOfDucts => {
+                ("Trasse".into(), PlanView::ListOfDucts)
+            }
             PlanView::Map { .. } => ("Karte".into(), PlanView::map()),
             PlanView::ListOfOwners => ("Eigentümer".into(), PlanView::ListOfOwners),
             PlanView::ListOfCabinetTypes

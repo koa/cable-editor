@@ -6,8 +6,7 @@
 use super::{DragTarget, Map, Msg, Selected, Tool, model::Kind};
 use crate::{
     geo::map::{
-        Drag, badge, duct_hit_line_at, duct_line, handle, ring, schacht_marker_with,
-        selection_ring,
+        Drag, badge, duct_hit_line_at, duct_line, handle, ring, schacht_marker_with, selection_ring,
     },
     graphql::authenticated::{GeoPoint, IdOrNew},
 };
@@ -32,7 +31,11 @@ impl Map {
         // Schächte placed elsewhere: their ducts' lines change too
         let moved: HashSet<IdOrNew> = model
             .schaechte()
-            .filter(|s| model.saved_schacht(s.key).is_none_or(|saved| saved.location != s.location))
+            .filter(|s| {
+                model
+                    .saved_schacht(s.key)
+                    .is_none_or(|saved| saved.location != s.location)
+            })
             .map(|s| s.key)
             .collect();
         let cable = match self.selected {
@@ -52,7 +55,10 @@ impl Map {
                 layers.push(duct_line(&line, "map-view__duct-selection").unchecked_into());
             }
             let mut class = String::from("map-view__duct");
-            if changed.contains(&(Kind::Duct, key)) || moved.contains(&duct.a) || moved.contains(&duct.z) {
+            if changed.contains(&(Kind::Duct, key))
+                || moved.contains(&duct.a)
+                || moved.contains(&duct.z)
+            {
                 class.push_str(" map-view__duct--changed");
             }
             if cable.is_some() && !on_path.contains(&key) {
@@ -61,8 +67,10 @@ impl Map {
             layers.push(duct_line(&line, &class).unchecked_into());
             let scope = link.clone();
             layers.push(
-                duct_hit_line_at(&line, move |at| scope.send_message(Msg::DuctClicked(key, at)))
-                    .unchecked_into(),
+                duct_hit_line_at(&line, move |at| {
+                    scope.send_message(Msg::DuctClicked(key, at))
+                })
+                .unchecked_into(),
             );
         }
 
@@ -93,11 +101,25 @@ impl Map {
                     Box::new(move || scope.send_message(Msg::DuctClicked(key, middle)));
                 if cable.path.contains(&key) {
                     if path_ends.contains(&key) {
-                        layers.push(badge(middle, "map-page__badge map-page__badge--remove", "−", Some(on_click)));
+                        layers.push(badge(
+                            middle,
+                            "map-page__badge map-page__badge--remove",
+                            "−",
+                            Some(on_click),
+                        ));
                     }
-                } else if cable.path.is_empty() || ends.contains(&duct.a) || ends.contains(&duct.z) {
-                    layers.push(duct_line(&line, "map-view__duct map-view__duct--candidate").unchecked_into());
-                    layers.push(badge(middle, "map-page__badge map-page__badge--add", "+", Some(on_click)));
+                } else if cable.path.is_empty() || ends.contains(&duct.a) || ends.contains(&duct.z)
+                {
+                    layers.push(
+                        duct_line(&line, "map-view__duct map-view__duct--candidate")
+                            .unchecked_into(),
+                    );
+                    layers.push(badge(
+                        middle,
+                        "map-page__badge map-page__badge--add",
+                        "+",
+                        Some(on_click),
+                    ));
                 }
             }
         }
@@ -111,14 +133,16 @@ impl Map {
         {
             let mut line = vec![start];
             line.extend(points);
-            layers.push(duct_line(&line, "map-view__duct map-view__duct--drawing").unchecked_into());
+            layers
+                .push(duct_line(&line, "map-view__duct map-view__duct--drawing").unchecked_into());
             for point in points {
                 layers.push(handle(*point, "map-page__point", 10.0, None, None));
             }
         }
 
         // The Schächte
-        let movable = editable && matches!(self.tool, Tool::Select) && !self.cable_edit;
+        let movable =
+            editable && matches!(self.tool, Tool::Select) && !self.cable_edit && !self.saving;
         for schacht in model.schaechte() {
             let Some(location) = schacht.location else {
                 continue;
@@ -162,8 +186,14 @@ impl Map {
         if let Some(cable) = cable {
             let sequence = model.sequence(cable);
             for (key, label) in [(sequence.first(), "A"), (sequence.last(), "Z")] {
-                if let Some(location) = key.and_then(|k| model.schacht(*k)).and_then(|s| s.location) {
-                    layers.push(badge(location, "map-page__badge map-page__badge--end", label, None));
+                if let Some(location) = key.and_then(|k| model.schacht(*k)).and_then(|s| s.location)
+                {
+                    layers.push(badge(
+                        location,
+                        "map-page__badge map-page__badge--end",
+                        label,
+                        None,
+                    ));
                 }
             }
         }
@@ -198,7 +228,9 @@ impl Map {
                     *point,
                     class,
                     VERTEX_SIZE,
-                    Some(Box::new(move || scope.send_message(Msg::VertexClicked(index)))),
+                    Some(Box::new(move || {
+                        scope.send_message(Msg::VertexClicked(index))
+                    })),
                     Some(drag(link, DragTarget::Vertex(index))),
                 ));
             }

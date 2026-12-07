@@ -13,9 +13,10 @@ use crate::{
     graphql::authorization::{Role, RoleGuard},
 };
 use async_graphql::{Context, InputObject, Object};
-use cable_editor_common::{UserError, error::PlanPorts};
+use cable_editor_common::{ObjectKind, UserError, error::PlanPorts};
 use diesel::{ExpressionMethods, OptionalExtension, QueryDsl, dsl::count_star};
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
+use std::collections::HashMap;
 
 #[derive(Default)]
 pub struct CableMutation;
@@ -161,12 +162,24 @@ pub(super) async fn delete(connection: &mut AsyncPgConnection, cable_id: i32) ->
     Ok(true)
 }
 
-/// Replaces the ducts a cable runs through, in the order given.
+/// Replaces the ducts a cable runs through, in the order given; they must run on from Schacht
+/// to Schacht.
 async fn set_path(
     connection: &mut AsyncPgConnection,
     cable_id: i32,
     path: Vec<i32>,
 ) -> ApiResult<()> {
+    let ends: HashMap<i32, (i32, i32)> = schema::trasse::table
+        .filter(schema::trasse::id.eq_any(&path))
+        .select((
+            schema::trasse::id,
+            (schema::trasse::schacht_a, schema::trasse::schacht_z),
+        ))
+        .load(connection)
+        .await?
+        .into_iter()
+        .collect();
+    check_connected(&path, &ends)?;
     diesel::delete(schema::kabel_trasse::table.filter(schema::kabel_trasse::kabel.eq(cable_id)))
         .execute(connection)
         .await?;
@@ -183,8 +196,85 @@ async fn set_path(
     Ok(())
 }
 
+/// Whether the ducts (with their Schächte in `ends`) run on from Schacht to Schacht in this
+/// order: each starts where the one before ended, the first at the end the second doesn't touch.
+fn check_connected(path: &[i32], ends: &HashMap<i32, (i32, i32)>) -> Result<(), UserError> {
+    let end = |duct: i32| {
+        ends.get(&duct).copied().ok_or(UserError::NotFound {
+            kind: ObjectKind::Duct,
+            id: duct.into(),
+        })
+    };
+    let (Some(&first), second) = (path.first(), path.get(1)) else {
+        return Ok(());
+    };
+    let (a, z) = end(first)?;
+    let mut at = match second.map(|duct| end(*duct)).transpose()? {
+        Some((next_a, next_z)) if a == next_a || a == next_z => z,
+        _ => a,
+    };
+    for pair in path.windows(2) {
+        let (before, duct) = (pair[0], pair[1]);
+        if at == end(before)?.0 {
+            at = end(before)?.1;
+        } else {
+            at = end(before)?.0;
+        }
+        let (a, z) = end(duct)?;
+        if a != at && z != at {
+            return Err(UserError::DuctsNotConnected {
+                duct: before,
+                next: duct,
+            });
+        }
+    }
+    Ok(())
+}
+
 #[derive(InputObject)]
 pub(super) struct CableStructureInput {
     pub(super) bundle_count: u32,
     pub(super) fiber_count: u32,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Ducts 1 (Schacht 10–20), 2 (20–30), 3 (40–30, the other way round), 4 (50–60).
+    fn ends() -> HashMap<i32, (i32, i32)> {
+        HashMap::from([(1, (10, 20)), (2, (20, 30)), (3, (40, 30)), (4, (50, 60))])
+    }
+
+    #[test]
+    fn a_path_running_on_is_connected_in_either_direction() {
+        assert_eq!(check_connected(&[1, 2, 3], &ends()), Ok(()));
+        assert_eq!(check_connected(&[3, 2, 1], &ends()), Ok(()));
+        assert_eq!(check_connected(&[4], &ends()), Ok(()));
+        assert_eq!(check_connected(&[], &ends()), Ok(()));
+    }
+
+    #[test]
+    fn a_gap_names_the_ducts_around_it() {
+        assert_eq!(
+            check_connected(&[1, 2, 4], &ends()),
+            Err(UserError::DuctsNotConnected { duct: 2, next: 4 })
+        );
+        // Back to where it came from isn't on
+        assert_eq!(
+            check_connected(&[1, 2, 1], &ends()),
+            Err(UserError::DuctsNotConnected { duct: 2, next: 1 })
+        );
+    }
+
+    #[test]
+    fn an_unknown_duct_is_not_found() {
+        assert_eq!(
+            check_connected(&[1, 9], &ends()),
+            Err(UserError::NotFound {
+                kind: ObjectKind::Duct,
+                id: 9
+            })
+        );
+    }
 }

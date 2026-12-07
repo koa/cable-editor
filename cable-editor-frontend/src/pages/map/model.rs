@@ -3,6 +3,8 @@
 //! differences into one `saveMapChanges` (docs/karten-editor.md). New objects have a temporary
 //! id (`IdOrNew::Temporary`) until saved.
 
+use std::collections::HashMap;
+
 use crate::graphql::authenticated::{
     Genauigkeit, GeoPoint, IdOrNew, Lv95Point,
     list_ducts::duct_title,
@@ -370,7 +372,14 @@ impl Model {
                 Some(b) => {
                     let mut what = Vec::new();
                     if s.location != b.location {
-                        what.push(if b.location.is_some() { "verschoben" } else { "Position gesetzt" }.to_string());
+                        what.push(
+                            if b.location.is_some() {
+                                "verschoben"
+                            } else {
+                                "Position gesetzt"
+                            }
+                            .to_string(),
+                        );
                     }
                     let fields: Vec<&str> = [
                         (s.name != b.name, "Name"),
@@ -482,9 +491,15 @@ impl Model {
     }
 
     /// Takes back the change of one object. A new Schacht takes its new ducts along, a new duct
-    /// shortens the paths of the cables running through it to the part before it; tells whether
-    /// something else was taken back.
+    /// leaves the paths of the cables running through it, and paths no longer running on from
+    /// Schacht to Schacht are cut where they break (`repair_paths`); tells whether something
+    /// else was taken back.
     pub fn revert(&mut self, kind: Kind, key: IdOrNew) -> bool {
+        let also = self.revert_one(kind, key);
+        self.repair_paths() || also
+    }
+
+    fn revert_one(&mut self, kind: Kind, key: IdOrNew) -> bool {
         let mut also = false;
         match kind {
             Kind::Schacht => match self.saved.schaechte.iter().find(|s| s.key == key).cloned() {
@@ -502,7 +517,7 @@ impl Model {
                         .map(|d| d.key)
                         .collect();
                     for duct in ducts {
-                        self.revert(Kind::Duct, duct);
+                        self.revert_one(Kind::Duct, duct);
                         also = true;
                     }
                     self.current.schaechte.retain(|s| s.key != key);
@@ -516,11 +531,8 @@ impl Model {
                 }
                 None => {
                     for cable in &mut self.current.cables {
-                        if let Some(index) = cable.path.iter().position(|d| *d == key) {
-                            cable.path.truncate(index);
-                            if cable.path.is_empty() {
-                                cable.from = None;
-                            }
+                        if cable.path.contains(&key) {
+                            cable.path.retain(|d| *d != key);
                             also = true;
                         }
                     }
@@ -537,6 +549,28 @@ impl Model {
             },
         }
         also
+    }
+
+    /// Lets every cable's path run on from Schacht to Schacht again, e.g. after the ends of a
+    /// duct in it were taken back: from where it starts along its ducts as long as each goes on
+    /// where the one before ended, the rest goes. Tells whether a path changed.
+    fn repair_paths(&mut self) -> bool {
+        let ends: HashMap<IdOrNew, (IdOrNew, IdOrNew)> = self
+            .current
+            .ducts
+            .iter()
+            .map(|d| (d.key, (d.a, d.z)))
+            .collect();
+        let mut changed = false;
+        for cable in &mut self.current.cables {
+            let (from, path) = connected(&ends, cable.from, &cable.path);
+            if (from, &path) != (cable.from, &cable.path) {
+                cable.from = from;
+                cable.path = path;
+                changed = true;
+            }
+        }
+        changed
     }
 
     pub fn discard(&mut self) {
@@ -561,7 +595,9 @@ impl Model {
                     type_id: s.typ,
                     // LV95 as stored or typed where known, so an unmoved position stays exact
                     position: match (s.lv95, s.location) {
-                        (Some(p), Some(_)) => Some(PositionInput::Lv95(Lv95Input { e: p.e, n: p.n })),
+                        (Some(p), Some(_)) => {
+                            Some(PositionInput::Lv95(Lv95Input { e: p.e, n: p.n }))
+                        }
                         (None, Some(l)) => Some(PositionInput::Wgs84(GeoPointInput {
                             lat: l.lat,
                             lng: l.lng,
@@ -642,10 +678,20 @@ impl Model {
             ducts,
             cables,
             delete_cables: deleted(
-                self.current.cables.iter().filter(|c| c.deleted).map(|c| c.key).collect(),
+                self.current
+                    .cables
+                    .iter()
+                    .filter(|c| c.deleted)
+                    .map(|c| c.key)
+                    .collect(),
             ),
             delete_ducts: deleted(
-                self.current.ducts.iter().filter(|d| d.deleted).map(|d| d.key).collect(),
+                self.current
+                    .ducts
+                    .iter()
+                    .filter(|d| d.deleted)
+                    .map(|d| d.key)
+                    .collect(),
             ),
             delete_schaechte: deleted(
                 self.current
@@ -657,6 +703,42 @@ impl Model {
             ),
         }
     }
+}
+
+/// The part of a path running on from Schacht to Schacht, with the Schacht it starts at: where
+/// it started if its first duct still ends there, else the end of the first duct the second
+/// doesn't touch.
+fn connected(
+    ends: &HashMap<IdOrNew, (IdOrNew, IdOrNew)>,
+    from: Option<IdOrNew>,
+    path: &[IdOrNew],
+) -> (Option<IdOrNew>, Vec<IdOrNew>) {
+    let Some(&(first_a, first_z)) = path.first().and_then(|d| ends.get(d)) else {
+        return (None, Vec::new());
+    };
+    let start = match from {
+        Some(from) if from == first_a || from == first_z => from,
+        _ => match path.get(1).and_then(|d| ends.get(d)) {
+            Some(&(a, z)) if a == first_a || z == first_a => first_z,
+            _ => first_a,
+        },
+    };
+    let mut at = start;
+    let mut kept = Vec::new();
+    for duct in path {
+        let Some(&(a, z)) = ends.get(duct) else {
+            break;
+        };
+        if a == at {
+            at = z;
+        } else if z == at {
+            at = a;
+        } else {
+            break;
+        }
+        kept.push(*duct);
+    }
+    ((!kept.is_empty()).then_some(start), kept)
 }
 
 pub fn map_ref(key: IdOrNew) -> MapRef {
@@ -674,4 +756,203 @@ pub fn distance(a: GeoPoint, b: GeoPoint) -> f64 {
     let dlng = (b.lng - a.lng).to_radians();
     let h = (dlat / 2.0).sin().powi(2) + lat1.cos() * lat2.cos() * (dlng / 2.0).sin().powi(2);
     2.0 * EARTH_RADIUS * h.sqrt().asin()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use uuid::Uuid;
+
+    const fn id(id: i32) -> IdOrNew {
+        IdOrNew::Id(id)
+    }
+
+    fn at(lat: f64, lng: f64) -> GeoPoint {
+        GeoPoint { lat, lng }
+    }
+
+    fn schacht(key: IdOrNew, location: GeoPoint) -> Schacht {
+        Schacht {
+            key,
+            name: format!("S{key}"),
+            typ: None,
+            owner: 1,
+            location: Some(location),
+            lv95: Some(Lv95Point {
+                e: 2_700_000.0,
+                n: 1_250_000.0,
+            }),
+            lagebestimmung: Genauigkeit::Ungenau,
+            deleted: false,
+        }
+    }
+
+    fn duct(key: IdOrNew, a: IdOrNew, z: IdOrNew) -> Duct {
+        Duct {
+            key,
+            a,
+            z,
+            description: String::new(),
+            owner: 1,
+            leitungskataster: false,
+            lagebestimmung: Genauigkeit::Ungenau,
+            width_mm: None,
+            inner: Vec::new(),
+            deleted: false,
+        }
+    }
+
+    /// Schächte 1 – 2 – 3 – 4 in a row, ducts 11 (1–2), 12 (2–3), 13 (3–4), and the cable 21
+    /// along 12 and 13 from Schacht 2.
+    fn model() -> Model {
+        let state = State {
+            schaechte: (1..=4)
+                .map(|i| schacht(id(i), at(47.0, 8.0 + f64::from(i) * 0.001)))
+                .collect(),
+            ducts: vec![
+                duct(id(11), id(1), id(2)),
+                duct(id(12), id(2), id(3)),
+                duct(id(13), id(3), id(4)),
+            ],
+            cables: vec![Cable {
+                key: id(21),
+                name: "K".to_string(),
+                bundles: 1,
+                fibers: 12,
+                from: Some(id(2)),
+                path: vec![id(12), id(13)],
+                deleted: false,
+            }],
+        };
+        Model {
+            current: state.clone(),
+            saved: state,
+        }
+    }
+
+    fn path(model: &Model) -> (Option<IdOrNew>, Vec<IdOrNew>) {
+        let cable = model.cable(id(21)).expect("the cable");
+        (cable.from, cable.path.clone())
+    }
+
+    #[test]
+    fn a_duct_at_the_start_turns_the_path() {
+        let mut model = model();
+        model.toggle_cable_duct(id(21), id(11), at(47.0, 8.001));
+        assert_eq!(path(&model), (Some(id(1)), vec![id(11), id(12), id(13)]));
+        assert_eq!(
+            model.sequence(model.cable(id(21)).expect("the cable")),
+            vec![id(1), id(2), id(3), id(4)]
+        );
+    }
+
+    #[test]
+    fn only_the_ends_of_a_path_come_off() {
+        let mut model = model();
+        model.toggle_cable_duct(id(21), id(12), at(47.0, 8.0));
+        assert_eq!(path(&model), (Some(id(3)), vec![id(13)]));
+        model.toggle_cable_duct(id(21), id(13), at(47.0, 8.0));
+        assert_eq!(path(&model), (None, vec![]));
+        // An empty path starts with any duct
+        model.toggle_cable_duct(id(21), id(11), at(47.0, 8.0));
+        assert_eq!(path(&model), (Some(id(1)), vec![id(11)]));
+    }
+
+    #[test]
+    fn taking_back_a_new_duct_at_the_start_keeps_the_rest_of_the_path() {
+        let mut model = model();
+        let new = IdOrNew::Temporary(Uuid::new_v4());
+        model.add_duct(duct(new, id(1), id(2)));
+        model.toggle_cable_duct(id(21), new, at(47.0, 8.001));
+        assert_eq!(path(&model), (Some(id(1)), vec![new, id(12), id(13)]));
+        assert!(model.revert(Kind::Duct, new));
+        assert_eq!(path(&model), (Some(id(2)), vec![id(12), id(13)]));
+        assert!(!model.has_changes());
+    }
+
+    #[test]
+    fn taking_back_a_new_duct_in_the_middle_cuts_the_path_there() {
+        let mut model = model();
+        let new = IdOrNew::Temporary(Uuid::new_v4());
+        model.add_duct(duct(new, id(4), id(1)));
+        if let Some(cable) = model.cable_mut(id(21)) {
+            cable.path = vec![id(12), id(13), new, id(11)];
+        }
+        model.revert(Kind::Duct, new);
+        assert_eq!(path(&model), (Some(id(2)), vec![id(12), id(13)]));
+    }
+
+    #[test]
+    fn taking_back_the_ends_of_a_duct_cuts_paths_no_longer_connected() {
+        let mut model = model();
+        // Duct 11 is moved to end at Schacht 4, and the cable goes on through it
+        if let Some(duct) = model.duct_mut(id(11)) {
+            duct.a = id(4);
+        }
+        model.toggle_cable_duct(id(21), id(11), at(47.0, 8.004));
+        assert_eq!(path(&model), (Some(id(2)), vec![id(12), id(13), id(11)]));
+        assert!(model.revert(Kind::Duct, id(11)));
+        assert_eq!(path(&model), (Some(id(2)), vec![id(12), id(13)]));
+    }
+
+    #[test]
+    fn saves_an_unmoved_position_as_stored_and_a_moved_one_as_drawn() {
+        let mut model = model();
+        if let Some(s) = model.schacht_mut(id(1)) {
+            s.name = "neu".to_string();
+        }
+        if let Some(s) = model.schacht_mut(id(2)) {
+            s.location = Some(at(47.1, 8.1));
+            s.lv95 = None;
+        }
+        let input = model.to_input();
+        let position = |key: i32| {
+            input
+                .schaechte
+                .iter()
+                .find(|c| c.object == MapRef::Id(key))
+                .and_then(|c| c.schacht.position)
+        };
+        assert!(matches!(position(1), Some(PositionInput::Lv95(_))));
+        assert!(matches!(position(2), Some(PositionInput::Wgs84(p)) if p.lat == 47.1));
+        assert_eq!(input.schaechte.len(), 2);
+        assert!(input.ducts.is_empty() && input.cables.is_empty());
+    }
+
+    #[test]
+    fn saves_a_changed_course_as_the_whole_line_and_deletions_by_id() {
+        let mut model = model();
+        if let Some(d) = model.duct_mut(id(11)) {
+            d.inner = vec![at(47.01, 8.0015)];
+        }
+        if let Some(c) = model.cable_mut(id(21)) {
+            c.deleted = true;
+        }
+        let input = model.to_input();
+        let line = input.ducts[0].line.as_ref().expect("the course");
+        assert_eq!(line.points.len(), 3);
+        assert_eq!(input.delete_cables, vec![21]);
+        assert!(model.changes().iter().all(|c| c.problem.is_none()));
+    }
+
+    #[test]
+    fn a_new_cable_without_name_or_path_is_a_problem() {
+        let mut model = model();
+        let new = IdOrNew::Temporary(Uuid::new_v4());
+        model.add_cable(Cable {
+            key: new,
+            name: String::new(),
+            bundles: 1,
+            fibers: 12,
+            from: None,
+            path: Vec::new(),
+            deleted: false,
+        });
+        let problems: Vec<_> = model
+            .changes()
+            .into_iter()
+            .filter_map(|c| c.problem)
+            .collect();
+        assert_eq!(problems, vec!["ohne Namen"]);
+    }
 }
