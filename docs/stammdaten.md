@@ -29,7 +29,7 @@ Zählfelder `schachtCount`, `ductCount`, `deliveredDuctCount` über den Loader.
 Typen von Schächten (Tabelle `schacht_typ`, GraphQL `SchachtTyp`).
 
 - Seiten `PlanView::ListOfCabinetTypes`, `PlanView::CabinetType { id }` und
-  `PlanView::NewCabinetType { id }` (wie ein neuer Schacht, `IdOrNew`), Bereich „Schachttyp“;
+  `PlanView::NewCabinetType { id }` (`IdOrNew`, die temporäre Id im Pfad), Bereich „Schachttyp“;
   für alle lesbar, ändern nur Admin.
 - Felder: Name (max. 20 Zeichen), Icon und die Felder für den Leitungskataster.
 - Icon: aus einer SVG-Datei (höchstens 64 KiB, wohlgeformt, Wurzel `<svg>`), ohne Datei ein

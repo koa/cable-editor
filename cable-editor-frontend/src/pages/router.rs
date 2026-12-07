@@ -1,6 +1,5 @@
 use crate::components::menu::list_cabinet::ListCabinet;
 use crate::components::menu::list_cabinet_type::ListCabinetType;
-use crate::components::menu::list_cable::ListCable;
 use crate::components::menu::list_duct::ListDuct;
 use crate::components::menu::list_panel::ListPanel;
 use crate::components::menu::list_plan::ListPlan;
@@ -8,7 +7,6 @@ use crate::components::menu::{BreadcrumbItem, MenuDropdown, MenuEntry, MenuEntry
 use crate::{
     components::{
         netbox::NetboxHint,
-        page_layout::PageLayout,
         panel::{attach_fiber::AttachFiber, loop_editor::LoopPortEditor, show::ShowPanel},
         port_usage_issues::BrokenPortUsageHint,
         recovery::RetryScope,
@@ -16,13 +14,9 @@ use crate::{
     },
     graphql::authenticated::{IdOrNew, current_user::Role, list_plans::BASELINE_PLAN_ID},
     pages::{
-        cabinet::{
-            edit::EditCabinetPanels, list::ListOfCabinets, overview::CabinetOverview,
-            properties::CabinetProperties,
-        },
+        cabinet::{edit::EditCabinetPanels, list::ListOfCabinets, overview::CabinetOverview},
         cabinet_type::{list::ListOfCabinetTypes, properties::CabinetTypeProperties},
-        cable::edit::EditCable,
-        duct::{list::ListOfDucts, properties::EditDuctProperties, show::ShowDuct},
+        duct::{list::ListOfDucts, show::ShowDuct},
         list_of_cables::ListOfCables,
         lkmap::Leitungskataster,
         map::Map,
@@ -94,14 +88,32 @@ pub enum AppRoute {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Target)]
-pub enum CableView {
-    Edit,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Target)]
 pub enum DuctView {
     Show,
-    Properties,
+}
+
+/// What the map shows selected, kept in the path so a link can select it
+/// (`/plan/0/map/schacht/12`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Target, Default)]
+pub enum MapSelection {
+    #[default]
+    #[target(index)]
+    Nothing,
+    Schacht {
+        id: i32,
+    },
+    Duct {
+        id: i32,
+    },
+    Cable {
+        id: i32,
+    },
+    /// Starts setting a new Schacht (from the list's „Neuer Schacht“)
+    NewSchacht,
+    /// Starts drawing a new duct
+    NewDuct,
+    /// Starts pulling in a new cable
+    NewCable,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Target)]
@@ -151,31 +163,19 @@ pub enum PlanView {
     /// What is to be done in the field to implement the plan
     WorkOrder,
     ListOfCabinets,
-    /// `id` tells new Schächte apart (see `IdOrNew`), kept in the path so it stays the same
-    NewCabinet {
-        id: Uuid,
-    },
     Cabinet {
         id: i32,
         #[target(nested)]
         view: CabinetView,
     },
     ListOfCables,
-    /// Like `NewCabinet`
-    NewCable {
-        id: Uuid,
+    /// Schächte, ducts and cables on the map, edited there (`pages/map/`); the selected one in
+    /// the panel beside it
+    Map {
+        #[target(nested, default)]
+        selection: MapSelection,
     },
-    Cable {
-        id: i32,
-        #[target(nested)]
-        view: CableView,
-    },
-    Map,
     ListOfDucts,
-    /// Like `NewCabinet`
-    NewDuct {
-        id: Uuid,
-    },
     Duct {
         id: i32,
         #[target(nested)]
@@ -183,7 +183,7 @@ pub enum PlanView {
     },
     ListOfOwners,
     ListOfCabinetTypes,
-    /// Like `NewCabinet`
+    /// `id` tells new types apart (see `IdOrNew`), kept in the path so it stays the same
     NewCabinetType {
         id: Uuid,
     },
@@ -209,17 +209,12 @@ impl PlanView {
         let (title, area): (Cow<'static, str>, PlanView) = match self {
             PlanView::Edit => ("Planung bearbeiten".into(), PlanView::Edit),
             PlanView::WorkOrder => ("Arbeitsauftrag".into(), PlanView::WorkOrder),
-            PlanView::Cabinet { .. }
-            | PlanView::ListOfCabinets
-            | PlanView::NewCabinet { .. }
-            | PlanView::Panel { .. } => ("Schacht".into(), PlanView::ListOfCabinets),
-            PlanView::Cable { .. } | PlanView::ListOfCables | PlanView::NewCable { .. } => {
-                ("Kabel".into(), PlanView::ListOfCables)
+            PlanView::Cabinet { .. } | PlanView::ListOfCabinets | PlanView::Panel { .. } => {
+                ("Schacht".into(), PlanView::ListOfCabinets)
             }
-            PlanView::Duct { .. } | PlanView::ListOfDucts | PlanView::NewDuct { .. } => {
-                ("Trasse".into(), PlanView::ListOfDucts)
-            }
-            PlanView::Map => ("Karte".into(), PlanView::Map),
+            PlanView::ListOfCables => ("Kabel".into(), PlanView::ListOfCables),
+            PlanView::Duct { .. } | PlanView::ListOfDucts => ("Trasse".into(), PlanView::ListOfDucts),
+            PlanView::Map { .. } => ("Karte".into(), PlanView::map()),
             PlanView::ListOfOwners => ("Eigentümer".into(), PlanView::ListOfOwners),
             PlanView::ListOfCabinetTypes
             | PlanView::NewCabinetType { .. }
@@ -234,13 +229,13 @@ impl PlanView {
         let planung: &[(&str, PlanView)] = if plan_id == BASELINE_PLAN_ID {
             &[
                 ("Planung bearbeiten", PlanView::Edit),
-                ("Karte", PlanView::Map),
+                ("Karte", PlanView::map()),
             ]
         } else {
             &[
                 ("Planung bearbeiten", PlanView::Edit),
                 ("Arbeitsauftrag", PlanView::WorkOrder),
-                ("Karte", PlanView::Map),
+                ("Karte", PlanView::map()),
             ]
         };
         let areas: [(&'static str, &[(&str, PlanView)]); 4] = [
@@ -294,20 +289,8 @@ impl PlanView {
                     html!(<ListCabinet plan_id={plan_id} cabinet_id={*id} view={Some(view.clone())}/>),
                 );
             }
-            PlanView::Cable { id, view } => {
-                items.push(html!(<ListCable {plan_id} cable_id={id} view={view.clone()}/>))
-            }
             PlanView::Panel { id, view } => {
                 items.push(html!(<ListPanel {plan_id} panel_id={*id} view={view.clone()}/>));
-            }
-            PlanView::NewCabinet { .. } => {
-                items.push(html!(<BreadcrumbItem>{"Neuer Schacht"}</BreadcrumbItem>))
-            }
-            PlanView::NewCable { .. } => {
-                items.push(html!(<BreadcrumbItem>{"Neues Kabel"}</BreadcrumbItem>))
-            }
-            PlanView::NewDuct { .. } => {
-                items.push(html!(<BreadcrumbItem>{"Neue Trasse"}</BreadcrumbItem>))
             }
             PlanView::NewCabinetType { .. } => {
                 items.push(html!(<BreadcrumbItem>{"Neuer Schachttyp"}</BreadcrumbItem>))
@@ -385,6 +368,13 @@ impl AppRoute {
 }
 
 impl PlanView {
+    /// The map without a selection.
+    pub const fn map() -> Self {
+        PlanView::Map {
+            selection: MapSelection::Nothing,
+        }
+    }
+
     /// See `AppRoute::required_role`.
     pub fn required_role(&self) -> Role {
         match self {
@@ -392,9 +382,9 @@ impl PlanView {
                 view: CabinetView::Edit,
                 ..
             }
-            | PlanView::NewCabinet { .. }
-            | PlanView::NewCable { .. }
-            | PlanView::NewDuct { .. }
+            | PlanView::Map {
+                selection: MapSelection::NewSchacht | MapSelection::NewDuct | MapSelection::NewCable,
+            }
             | PlanView::Panel {
                 view: PanelView::Edit | PanelView::Loop | PanelView::Attach,
                 ..
@@ -411,19 +401,10 @@ impl PlanView {
             PlanView::Edit => html!(<EditPlan {plan_id}/>),
             PlanView::WorkOrder => html!(<WorkOrder {plan_id}/>),
             PlanView::ListOfCabinets => html! {<ListOfCabinets {plan_id}/>},
-            PlanView::NewCabinet { id } => html! {
-                <PageLayout title="Neuer Schacht">
-                    <CabinetProperties {plan_id} cabinet={IdOrNew::Temporary(id)} onsaved={Callback::noop()}/>
-                </PageLayout>
-            },
             PlanView::Cabinet { id, view } => view.content(plan_id, id),
             PlanView::ListOfCables => html! {<ListOfCables/>},
-            PlanView::NewCable { id } => {
-                html!(<EditCable {plan_id} cable={IdOrNew::Temporary(id)}/>)
-            }
-            PlanView::Cable { id, view } => view.content(plan_id, id),
             PlanView::Panel { id, view } => view.content(plan_id, id),
-            PlanView::Map => html!(<Map {plan_id}/>),
+            PlanView::Map { selection } => html!(<Map {plan_id} {selection}/>),
             PlanView::ListOfDucts => html!(<ListOfDucts/>),
             PlanView::ListOfOwners => html!(<ListOfOwners/>),
             PlanView::ListOfCabinetTypes => html!(<ListOfCabinetTypes/>),
@@ -432,9 +413,6 @@ impl PlanView {
             }
             PlanView::CabinetType { id } => {
                 html!(<CabinetTypeProperties {plan_id} typ={IdOrNew::Id(id)}/>)
-            }
-            PlanView::NewDuct { id } => {
-                html!(<EditDuctProperties {plan_id} duct={IdOrNew::Temporary(id)}/>)
             }
             PlanView::Duct { id, view } => view.content(plan_id, id),
             PlanView::Leitungskataster => html!(<Leitungskataster {plan_id}/>),
@@ -448,29 +426,15 @@ impl DuctView {
     fn content(self, plan_id: i32, duct_id: i32) -> Html {
         match self {
             DuctView::Show => html!(<ShowDuct {plan_id} {duct_id}/>),
-            DuctView::Properties => {
-                html!(<EditDuctProperties {plan_id} duct={IdOrNew::Id(duct_id)}/>)
-            }
         }
     }
 
-    /// The views in the breadcrumb menu; `Properties` opens from the overview's button
+    /// The views in the breadcrumb menu
     pub const ALL: [DuctView; 1] = [DuctView::Show];
 
     pub fn title(&self) -> &'static str {
         match self {
             DuctView::Show => "Übersicht",
-            DuctView::Properties => "Bearbeiten",
-        }
-    }
-}
-
-impl CableView {
-    fn content(self, plan_id: i32, cable_id: i32) -> Html {
-        match self {
-            CableView::Edit => {
-                html!(<EditCable {plan_id} cable={IdOrNew::Id(cable_id)}/>)
-            }
         }
     }
 }

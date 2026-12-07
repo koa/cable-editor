@@ -261,7 +261,7 @@ const lineLength = (line) => line.slice(1).reduce((sum, p, i) => sum + lv95Dista
 const duct = (row) => ({
   id: row.id, description: row.description, schachtA: schacht(row.a), schachtZ: schacht(row.z),
   length: ductLine(row) && lineLength(ductLine(row)),
-  cables: () => cableRows.filter((c) => 700 + c[0] === row.id).map((c) => cable(c[0])),
+  cables: () => cableRows.filter((c) => pathOf(c[0]).includes(row.id)).map((c) => cable(c[0])),
   line: ductLine(row),
   owner: owner(ownerOfDuct(row.id)),
   leitungskataster: deliveredDucts.has(row.id),
@@ -306,7 +306,36 @@ const lkmapExport = () => {
 const lkmapDeliveries = [
   { id: 1, createdAt: '2026-07-14T13:05:00+00:00', createdBy: 'monteur', schachtCount: 3, ductCount: 1, checksum: '5f1c0a7e'.repeat(8), deliveredAt: '2026-07-14T13:20:00+00:00' },
 ];
-const ductOfCable = (c) => duct(ductRows.find((r) => r.id === 700 + c[0]));
+// The ducts a cable runs through, in order from its Schacht a (c[5]): its own duct (700 + id)
+// unless the map changed its path
+const cablePaths = {};
+const pathOf = (cableId) => cablePaths[cableId] ?? [700 + cableId];
+// The path's segments from `fromSchacht` (one of its ends): each duct and the Schacht after it
+const pathSegments = (cableId, fromSchacht) => {
+  const c = cableRows.find((r) => r[0] === cableId);
+  const ducts = pathOf(cableId).map((id) => ductRows.find((r) => r.id === id)).filter(Boolean);
+  const ordered = fromSchacht === c[5] ? ducts : [...ducts].reverse();
+  let at = fromSchacht;
+  return ordered.map((row, sequence) => {
+    const far = row.a === at ? row.z : row.a;
+    const segment = { row, far, sequence };
+    at = far;
+    return segment;
+  });
+};
+// The cable's course: its ducts' lines joined, turned to run on from the Schacht before
+const cableLine = (cableId) => {
+  const c = cableRows.find((r) => r[0] === cableId);
+  const line = [];
+  let at = c[5];
+  for (const { row } of pathSegments(cableId, c[5])) {
+    const points = ductLine(row);
+    if (!points) return null;
+    line.push(...(row.a === at ? points : [...points].reverse()));
+    at = row.a === at ? row.z : row.a;
+  }
+  return line.length ? line : null;
+};
 // checkDuctLine's fitting, like graphql/duct_line.rs (distances in LV95)
 const fitLine = (aId, zId, { system, points }) => {
   const a = schacht(aId)?.location, z = schacht(zId)?.location;
@@ -320,7 +349,6 @@ const fitLine = (aId, zId, { system, points }) => {
   let trimmed = [...line];
   if (trimmed.length > 1 && endDistance < 0.5) trimmed.pop();
   if (startDistance < 0.5) trimmed.shift();
-  if (trimmed.length === 1) trimmed = line;
   const full = [a, ...trimmed, z];
   return {
     points: trimmed, line: full, reversed, removedEnds: line.length - trimmed.length, startDistance, endDistance,
@@ -351,8 +379,8 @@ const cable = (id) => {
   const c = cableRows.find((r) => r[0] === id);
   return {
     id, name: c[1], bundleCount: c[2], fiberCount: c[3], length: c[4],
-    path: () => cablePath(id, c[5]),
-    line: ductOfCable(c).line,
+    path: () => (pathOf(id).length ? cablePath(id, c[5]) : null),
+    line: cableLine(id),
     end: ({ schachtId }) => cableEnd(id, schachtId),
   };
 };
@@ -365,7 +393,7 @@ const cablePath = (cableId, fromSchacht) => {
   const far = farOf(cableId, fromSchacht);
   return {
     nearSchacht: () => schacht(fromSchacht), nearEnd: () => cableEnd(cableId, fromSchacht),
-    segments: () => [{ duct: ductOfCable(c), farSchacht: schacht(far), sequence: 0 }],
+    segments: () => pathSegments(cableId, fromSchacht).map(({ row, far: next, sequence }) => ({ duct: duct(row), farSchacht: schacht(next), sequence })),
     farSchacht: () => schacht(far), farEnd: () => cableEnd(cableId, far),
   };
 };
@@ -723,10 +751,98 @@ const root = {
     schachtRows.splice(schachtRows.findIndex((r) => r[0] === schachtId), 1);
     return true;
   },
+  // Like mutation/map.rs: Schächte, ducts, cables, then the deletions, all or nothing; a refusal
+  // names its object (MapChangeRefused), new objects come with the map's temporary id
+  saveMapChanges: ({ changes }) => {
+    const deletes = changes.deleteCables.length + changes.deleteDucts.length + changes.deleteSchaechte.length;
+    if (deletes && ROLE !== 'ADMIN') refuse('NotAllowed');
+    const saved = JSON.stringify({ schachtRows, ductRows, cableRows, cablePaths, schachtOwner, schachtLage, ductOwner, deliveredDucts: [...deliveredDucts] });
+    const ids = new Map();
+    const created = [];
+    const resolve = (ref) => (ref.id != null ? ref.id : ids.get(ref.new) ?? refuse('InvalidRequest'));
+    const add = (ref, id) => {
+      if (ref.new != null) { ids.set(ref.new, id); created.push({ new: ref.new, id }); }
+    };
+    const step = (kind, ref, run) => {
+      try {
+        return run();
+      } catch (error) {
+        const userError = error.extensions?.userError;
+        if (!userError) throw error;
+        refuse('MapChangeRefused', { object: { kind, id: ref.id ?? null, new: ref.new ?? null }, error: userError });
+      }
+    };
+    try {
+      for (const { object, schacht: input } of changes.schaechte) {
+        const id = step('Schacht', object, () => (object.id != null
+          ? root.updateSchacht({ schachtId: object.id, schacht: input }).id
+          : root.createSchacht({ schacht: input }).id));
+        add(object, id);
+      }
+      for (const change of changes.ducts) {
+        const { object, line, confirmed } = change;
+        const id = step('Duct', object, () => {
+          const input = { ...change, schachtA: resolve(change.schachtA), schachtZ: resolve(change.schachtZ) };
+          if (object.id == null) return root.createDuct({ duct: input, line, confirmed }).id;
+          root.updateDuct({ ductId: object.id, duct: input });
+          if (line) root.setDuctLine({ ductId: object.id, line, confirmed });
+          return object.id;
+        });
+        add(object, id);
+      }
+      for (const { object, name, fibers, path } of changes.cables) {
+        const id = step('Cable', object, () => {
+          if (!path.length) refuse('CableWithoutSegment');
+          const ducts = path.map(resolve);
+          let row = cableRows.find((r) => r[0] === object.id);
+          if (object.id != null) root.updateCable({ cableId: object.id, fibers });
+          else {
+            row = [Math.max(...cableRows.map((r) => r[0])) + 1, name, 0, 0, 0, null, null];
+            cableRows.push(row);
+          }
+          // Its ends: where the path starts and ends
+          const first = ductRows.find((r) => r.id === ducts[0]);
+          const second = ducts.length > 1 ? ductRows.find((r) => r.id === ducts[1]) : null;
+          let at = second && (first.a === second.a || first.a === second.z) ? first.z : first.a;
+          const start = at;
+          for (const duct of ducts) {
+            const r = ductRows.find((d) => d.id === duct);
+            at = r.a === at ? r.z : r.a;
+          }
+          row.splice(1, 6, name, fibers.bundleCount, fibers.fiberCount, row[4], start, at);
+          cablePaths[row[0]] = ducts;
+          return row[0];
+        });
+        add(object, id);
+      }
+      for (const id of changes.deleteCables) {
+        step('Cable', { id }, () => {
+          const attached = [baseUsage, ...Object.values(planUsage)].some((rows) => rows.some((u) => u[2] === id));
+          if (attached) refuse('CableAttached', { plans: [{ plan: 'Ist-Zustand', ports: 1 }] });
+          cableRows.splice(cableRows.findIndex((r) => r[0] === id), 1);
+        });
+      }
+      for (const id of changes.deleteDucts) step('Duct', { id }, () => root.deleteDuct({ ductId: id }));
+      for (const id of changes.deleteSchaechte) step('Schacht', { id }, () => root.deleteSchacht({ schachtId: id }));
+    } catch (error) {
+      const before = JSON.parse(saved);
+      for (const [rows, old] of [[schachtRows, before.schachtRows], [ductRows, before.ductRows], [cableRows, before.cableRows]]) {
+        rows.splice(0, rows.length, ...old);
+      }
+      for (const [map, old] of [[cablePaths, before.cablePaths], [schachtOwner, before.schachtOwner], [schachtLage, before.schachtLage], [ductOwner, before.ductOwner]]) {
+        for (const key of Object.keys(map)) delete map[key];
+        Object.assign(map, old);
+      }
+      deliveredDucts.clear();
+      before.deliveredDucts.forEach((id) => deliveredDucts.add(id));
+      throw error;
+    }
+    return created;
+  },
 };
 
 // The mutations of MOCK_FAIL fail with an unexpected error, as a diesel error would
-const isMutation = (name) => /^(create|update|delete|set|implement|sync|download)/.test(name);
+const isMutation = (name) => /^(create|update|delete|set|implement|sync|download|save)/.test(name);
 for (const [name, resolver] of Object.entries(root)) {
   if (typeof resolver !== 'function' || !isMutation(name)) continue;
   root[name] = (...args) => {

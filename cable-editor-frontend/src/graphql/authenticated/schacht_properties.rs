@@ -1,87 +1,13 @@
-use crate::graphql::authenticated::{OwnerId, SchachtId, SchachtTypRef};
+//! A Schacht's position as typed or picked (`PositionInput`, LV95 or WGS84), converted by the
+//! backend (`convertPoint`), and the fields of a Schacht the map saves (`SchachtInput`).
 use crate::{
     error::FrontendError,
     graphql::{
-        authenticated::{Genauigkeit, GeoPoint, Lv95Point, duct_properties::OwnerChoice, schema},
-        mutate, query,
+        authenticated::{Genauigkeit, GeoPoint, Lv95Point, schema},
+        query,
     },
 };
 use yew_oauth2::context::OAuth2Context;
-
-#[derive(cynic::QueryVariables)]
-struct SchachtPropertiesVariables {
-    schacht_id: i32,
-}
-
-#[derive(cynic::QueryFragment, Debug)]
-#[cynic(graphql_type = "Query", variables = "SchachtPropertiesVariables")]
-struct SchachtPropertiesQuery {
-    #[arguments(schachtId: $schacht_id)]
-    schacht: Option<SchachtProperties>,
-    list_schacht_typ: Vec<SchachtTypRef>,
-    list_owner: Vec<OwnerChoice>,
-}
-
-/// Name, type, position, owner and Lagebestimmung of a Schacht, as the properties page edits
-/// them.
-#[derive(cynic::QueryFragment, Debug, Clone, PartialEq)]
-#[cynic(graphql_type = "Schacht")]
-pub struct SchachtProperties {
-    pub id: i32,
-    pub name: String,
-    pub typ: Option<SchachtTypeRef>,
-    /// LV95, as stored
-    pub position: Option<Lv95Point>,
-    pub location: Option<GeoPoint>,
-    pub owner: OwnerId,
-    pub lagebestimmung: Genauigkeit,
-}
-
-/// What a Schacht's properties choose from.
-#[derive(Debug, Clone, PartialEq)]
-pub struct SchachtChoices {
-    pub types: Box<[SchachtTypRef]>,
-    pub owners: Box<[OwnerChoice]>,
-}
-
-#[derive(cynic::QueryFragment, Debug, Clone, Copy, PartialEq)]
-#[cynic(graphql_type = "SchachtTyp")]
-pub struct SchachtTypeRef {
-    pub id: i32,
-}
-
-#[derive(cynic::QueryFragment, Debug)]
-#[cynic(graphql_type = "Query")]
-struct SchachtChoicesQuery {
-    list_schacht_typ: Vec<SchachtTypRef>,
-    list_owner: Vec<OwnerChoice>,
-}
-
-/// The types and owners to choose from, for a new Schacht.
-pub async fn fetch_schacht_choices(
-    credentials: Option<&OAuth2Context>,
-) -> Result<SchachtChoices, FrontendError> {
-    let result = query::<SchachtChoicesQuery, _>((), credentials).await?;
-    Ok(SchachtChoices {
-        types: result.list_schacht_typ.into(),
-        owners: result.list_owner.into(),
-    })
-}
-
-/// The Schacht (missing if it doesn't exist) and the types and owners to choose from.
-pub async fn fetch_schacht_properties(
-    credentials: Option<&OAuth2Context>,
-    schacht_id: i32,
-) -> Result<(Option<SchachtProperties>, SchachtChoices), FrontendError> {
-    let result =
-        query::<SchachtPropertiesQuery, _>(SchachtPropertiesVariables { schacht_id }, credentials)
-            .await?;
-    let choices = SchachtChoices {
-        types: result.list_schacht_typ.into(),
-        owners: result.list_owner.into(),
-    };
-    Ok((result.schacht, choices))
-}
 
 #[derive(cynic::InputObject, Debug, Clone, Copy, PartialEq)]
 pub struct Lv95Input {
@@ -139,80 +65,4 @@ pub async fn convert_point(
             .await?
             .convert_point,
     )
-}
-
-#[derive(cynic::QueryVariables)]
-struct CreateSchachtVariables {
-    schacht: SchachtInput,
-}
-
-#[derive(cynic::QueryFragment, Debug)]
-#[cynic(graphql_type = "Mutation", variables = "CreateSchachtVariables")]
-struct CreateSchachtMutation {
-    #[arguments(schacht: $schacht)]
-    create_schacht: SchachtId,
-}
-
-/// The id of the new Schacht.
-pub async fn create_schacht(
-    credentials: Option<&OAuth2Context>,
-    schacht: SchachtInput,
-) -> Result<i32, FrontendError> {
-    Ok(
-        mutate::<CreateSchachtMutation, _>(CreateSchachtVariables { schacht }, credentials)
-            .await?
-            .create_schacht
-            .id,
-    )
-}
-
-#[derive(cynic::QueryVariables)]
-struct UpdateSchachtVariables {
-    schacht_id: i32,
-    schacht: SchachtInput,
-}
-
-#[derive(cynic::QueryFragment, Debug)]
-#[cynic(graphql_type = "Mutation", variables = "UpdateSchachtVariables")]
-struct UpdateSchachtMutation {
-    #[arguments(schachtId: $schacht_id, schacht: $schacht)]
-    update_schacht: SchachtProperties,
-}
-
-/// The Schacht as stored.
-pub async fn update_schacht(
-    credentials: Option<&OAuth2Context>,
-    schacht_id: i32,
-    schacht: SchachtInput,
-) -> Result<SchachtProperties, FrontendError> {
-    Ok(mutate::<UpdateSchachtMutation, _>(
-        UpdateSchachtVariables {
-            schacht_id,
-            schacht,
-        },
-        credentials,
-    )
-    .await?
-    .update_schacht)
-}
-
-#[derive(cynic::QueryVariables)]
-struct DeleteSchachtVariables {
-    schacht_id: i32,
-}
-
-#[derive(cynic::QueryFragment, Debug)]
-#[cynic(graphql_type = "Mutation", variables = "DeleteSchachtVariables")]
-struct DeleteSchachtMutation {
-    #[arguments(schachtId: $schacht_id)]
-    #[allow(unused)]
-    delete_schacht: bool,
-}
-
-pub async fn delete_schacht(
-    credentials: Option<&OAuth2Context>,
-    schacht_id: i32,
-) -> Result<(), FrontendError> {
-    mutate::<DeleteSchachtMutation, _>(DeleteSchachtVariables { schacht_id }, credentials).await?;
-    Ok(())
 }

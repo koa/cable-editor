@@ -10,7 +10,7 @@ use crate::{
 use gloo_timers::callback::Timeout;
 use js_sys::{Array, Function, Object, Reflect};
 use leaflet::{
-    CircleMarker, CircleOptions, Icon, LatLng, LatLngBounds, Layer, Map, MapOptions, Marker,
+    CircleMarker, DragEvents, CircleOptions, Icon, LatLng, LatLngBounds, Layer, Map, MapOptions, Marker,
     MarkerOptions, MouseEvent, MouseEvents, Polyline, PolylineOptions, TileLayer, TileLayerOptions,
     Tooltip, TooltipOptions,
 };
@@ -41,10 +41,20 @@ impl MapHolder {
         self.container.clone()
     }
 
-    /// Creates the map in the rendered container, on the component's first render.
+    /// Creates the map in the rendered container, on the component's first render. On a touch
+    /// screen one finger scrolls the page, two move the map (see `TouchGestures`).
     pub fn create(&mut self) -> Result<(), FrontendError> {
+        self.create_with(is_touch_screen())
+    }
+
+    /// `create` for a map filling a page that doesn't scroll (`pages/map.rs`): one finger moves
+    /// it on a touch screen too.
+    pub fn create_filling(&mut self) -> Result<(), FrontendError> {
+        self.create_with(false)
+    }
+
+    fn create_with(&mut self, touch: bool) -> Result<(), FrontendError> {
         if let Some(container) = self.container.cast::<HtmlElement>() {
-            let touch = is_touch_screen();
             let (map, background_choice) =
                 create_map(&container, touch).map_err(FrontendError::Map)?;
             self.map = Some(map);
@@ -287,14 +297,41 @@ pub fn schacht_marker(
     icon: Option<&str>,
     on_click: impl Fn() + 'static,
 ) -> Layer {
+    schacht_marker_with(name, location, icon, on_click, None)
+}
+
+/// What happens while a marker is dragged (`moving`) and where it was dropped (`dropped`).
+pub struct Drag {
+    pub moving: Box<dyn Fn(GeoPoint)>,
+    pub dropped: Box<dyn Fn(GeoPoint)>,
+}
+
+/// `schacht_marker`, draggable with `drag` (a Schacht without type then as a handle,
+/// `.map-view__schacht-handle`, as a circle can't be dragged).
+pub fn schacht_marker_with(
+    name: &str,
+    location: GeoPoint,
+    icon: Option<&str>,
+    on_click: impl Fn() + 'static,
+    drag: Option<Drag>,
+) -> Layer {
     let on_click: Box<dyn Fn(MouseEvent)> = Box::new(move |_: MouseEvent| on_click());
+    let icon = match icon {
+        Some(svg) => schacht_icon(svg).ok(),
+        None if drag.is_some() => div_icon("map-view__schacht-handle", 16.0).ok(),
+        None => None,
+    };
     // An icon that can't be created (no document) leaves the circle
-    let (marker, offset): (Layer, f64) = match icon.and_then(|svg| schacht_icon(svg).ok()) {
+    let (marker, offset): (Layer, f64) = match icon {
         Some(icon) => {
             let options = MarkerOptions::default();
             options.set_icon(icon);
+            options.set_draggable(drag.is_some());
             let marker = Marker::new_with_options(&lat_lng(location), &options);
             marker.on_click(on_click);
+            if let Some(drag) = drag {
+                on_drag(&marker, drag);
+            }
             (marker.unchecked_into(), SCHACHT_ICON_SIZE / 2.0)
         }
         None => {
@@ -320,6 +357,76 @@ pub fn schacht_marker(
     marker
 }
 
+/// Reports the marker's position while it is dragged and where it is dropped.
+fn on_drag(marker: &Marker, drag: Drag) {
+    let Drag { moving, dropped } = drag;
+    let dragged = marker.clone();
+    marker.on_drag(Box::new(move |_| moving(geo_point(&dragged.get_lat_lng()))));
+    let dragged = marker.clone();
+    marker.on_drag_end(Box::new(move |_| dropped(geo_point(&dragged.get_lat_lng()))));
+}
+
+pub fn geo_point(point: &LatLng) -> GeoPoint {
+    GeoPoint {
+        lat: point.lat(),
+        lng: point.lng(),
+    }
+}
+
+/// A small square to grab, e.g. a point of a duct's course (`class` sets its look); a click
+/// calls `on_click`, dragging it `drag`.
+pub fn handle(
+    location: GeoPoint,
+    class: &str,
+    size: f64,
+    on_click: Option<Box<dyn Fn()>>,
+    drag: Option<Drag>,
+) -> Layer {
+    let options = MarkerOptions::default();
+    if let Ok(icon) = div_icon(class, size) {
+        options.set_icon(icon);
+    }
+    options.set_draggable(drag.is_some());
+    let marker = Marker::new_with_options(&lat_lng(location), &options);
+    if let Some(on_click) = on_click {
+        marker.on_click(Box::new(move |_: MouseEvent| on_click()));
+    }
+    if let Some(drag) = drag {
+        on_drag(&marker, drag);
+    }
+    marker.unchecked_into()
+}
+
+/// A round label with a short text, e.g. "+" on a duct a cable can take, "A" at a cable's
+/// start; `on_click` makes it clickable.
+pub fn badge(location: GeoPoint, class: &str, text: &str, on_click: Option<Box<dyn Fn()>>) -> Layer {
+    let options = MarkerOptions::default();
+    if let Ok(icon) = div_icon_with(class, 22.0, Some(&JsValue::from_str(text))) {
+        options.set_icon(icon);
+    }
+    options.set_interactive(on_click.is_some());
+    options.set_keyboard(false);
+    let marker = Marker::new_with_options(&lat_lng(location), &options);
+    if let Some(on_click) = on_click {
+        marker.on_click(Box::new(move |_: MouseEvent| on_click()));
+    }
+    marker.unchecked_into()
+}
+
+/// A ring around the selected Schacht, not clickable (`.map-view__schacht-selected`).
+pub fn selection_ring(location: GeoPoint) -> CircleMarker {
+    ring(location, "map-view__schacht-selected", 6.0)
+}
+
+/// A ring around a Schacht's icon, `gap` pixels off it; `class` sets its look.
+pub fn ring(location: GeoPoint, class: &str, gap: f64) -> CircleMarker {
+    let options = CircleOptions::default();
+    options.set_radius(SCHACHT_ICON_SIZE / 2.0 + gap);
+    options.set_class_name(class.to_string());
+    options.set_interactive(false);
+    CircleMarker::new_with_options(&lat_lng(location), &options)
+}
+
 /// A duct's line, not clickable; `class` sets the look (`.map-view__duct`, `--selected`).
 pub fn duct_line(line: &[GeoPoint], class: &str) -> Polyline {
     let options = PolylineOptions::default();
@@ -341,8 +448,28 @@ pub fn duct_hit_line(line: &[GeoPoint], class: &str, on_click: impl Fn() + 'stat
     hit
 }
 
+/// `duct_hit_line` telling where it was clicked.
+pub fn duct_hit_line_at(line: &[GeoPoint], on_click: impl Fn(GeoPoint) + 'static) -> Polyline {
+    let options = PolylineOptions::default();
+    options.set_class_name("map-view__duct-hit".to_string());
+    options.set_weight(20.0);
+    options.set_bubbling_mouse_events(false);
+    let hit = Polyline::new_with_options(&points(line), &options);
+    hit.on_click(Box::new(move |event: MouseEvent| on_click(geo_point(&event.lat_lng()))));
+    hit
+}
+
 /// Shows all the points (if any).
 pub fn fit_points<'a>(map: &Map, points: impl IntoIterator<Item = &'a GeoPoint>) {
+    fit_points_above(map, points, 0.0);
+}
+
+/// `fit_points` above the lowest `covered` pixels of the map, e.g. under a sheet.
+pub fn fit_points_above<'a>(
+    map: &Map,
+    points: impl IntoIterator<Item = &'a GeoPoint>,
+    covered: f64,
+) {
     let corners: Array = points
         .into_iter()
         .map(|point| JsValue::from(lat_lng(*point)))
@@ -350,8 +477,21 @@ pub fn fit_points<'a>(map: &Map, points: impl IntoIterator<Item = &'a GeoPoint>)
     if corners.length() > 0 {
         let options = Object::new();
         set_option(&options, "maxZoom", &JsValue::from_f64(FIT_MAX_ZOOM));
+        set_option(&options, "paddingBottomRight", &padding(0.0, covered));
         map.fit_bounds_with_options(&LatLngBounds::new_from_list(&corners), &options);
     }
+}
+
+/// Moves the map as little as needed to show the point above the lowest `covered` pixels.
+pub fn pan_inside_above(map: &Map, point: GeoPoint, covered: f64) {
+    let options = Object::new();
+    set_option(&options, "paddingTopLeft", &padding(16.0, 16.0));
+    set_option(&options, "paddingBottomRight", &padding(16.0, covered + 16.0));
+    map.pan_inside_with_options(&lat_lng(point), &options);
+}
+
+fn padding(x: f64, y: f64) -> JsValue {
+    Array::of2(&JsValue::from_f64(x), &JsValue::from_f64(y)).into()
 }
 
 fn points(line: &[GeoPoint]) -> Array {

@@ -5,6 +5,7 @@ mod cable;
 mod duct;
 pub mod implement;
 mod lkmap;
+mod map;
 mod owner;
 mod panel;
 mod plan;
@@ -24,4 +25,5 @@ pub struct Mutation(
     owner::OwnerMutation,
     schacht_typ::SchachtTypMutation,
     lkmap::LkmapMutation,
+    map::MapMutation,
 );

@@ -35,35 +35,7 @@ impl DuctMutation {
         #[graphql(default)] confirmed: bool,
     ) -> ApiResult<Duct> {
         let mut connection = authenticated::get_connection(ctx).await?;
-        let description = duct.checked_description()?;
-        duct.check_delivery(&mut connection).await?;
-        let geom = match &line {
-            Some(line) => {
-                checked_line(
-                    &mut connection,
-                    duct.schacht_a,
-                    duct.schacht_z,
-                    line,
-                    confirmed,
-                )
-                .await?
-            }
-            None => None,
-        };
-        Ok(diesel::insert_into(schema::trasse::table)
-            .values((
-                schema::trasse::schacht_a.eq(duct.schacht_a),
-                schema::trasse::schacht_z.eq(duct.schacht_z),
-                schema::trasse::description.eq(description),
-                schema::trasse::geom.eq(geom),
-                schema::trasse::eigentuemer_id.eq(duct.owner_id),
-                schema::trasse::leitungskataster.eq(duct.leitungskataster),
-                schema::trasse::lagebestimmung.eq(duct.lagebestimmung),
-                schema::trasse::breite_mm.eq(duct.width_mm),
-            ))
-            .returning(Duct::as_returning())
-            .get_result(&mut connection)
-            .await?)
+        create(&mut connection, duct, line.as_ref(), confirmed).await
     }
     /// Description and Schächte; the Schächte only of a duct without cables. The course is
     /// turned (and trimmed) to fit new Schächte.
@@ -75,37 +47,7 @@ impl DuctMutation {
         duct: DuctInput,
     ) -> ApiResult<Duct> {
         let mut connection = authenticated::get_connection(ctx).await?;
-        let description = duct.checked_description()?;
-        duct.check_delivery(&mut connection).await?;
-        let stored: Duct = Duct::query()
-            .filter(schema::trasse::id.eq(duct_id))
-            .first(&mut connection)
-            .await?;
-        let mut geom = stored_line_of(&stored);
-        if (stored.schacht_a, stored.schacht_z) != (duct.schacht_a, duct.schacht_z) {
-            if duct_cable_count(&mut connection, duct_id).await? > 0 {
-                return Err(UserError::DuctEndsFixed.into());
-            }
-            if let Some(line) = geom {
-                let a = duct_line::schacht_position(&mut connection, duct.schacht_a).await?;
-                let z = duct_line::schacht_position(&mut connection, duct.schacht_z).await?;
-                geom = duct_line::stored_line(&duct_line::fit(line.points, &a, &z)?);
-            }
-        }
-        Ok(diesel::update(schema::trasse::table.find(duct_id))
-            .set((
-                schema::trasse::schacht_a.eq(duct.schacht_a),
-                schema::trasse::schacht_z.eq(duct.schacht_z),
-                schema::trasse::description.eq(description),
-                schema::trasse::geom.eq(geom),
-                schema::trasse::eigentuemer_id.eq(duct.owner_id),
-                schema::trasse::leitungskataster.eq(duct.leitungskataster),
-                schema::trasse::lagebestimmung.eq(duct.lagebestimmung),
-                schema::trasse::breite_mm.eq(duct.width_mm),
-            ))
-            .returning(Duct::as_returning())
-            .get_result(&mut connection)
-            .await?)
+        update(&mut connection, duct_id, duct).await
     }
     /// The course from a file (see `checkDuctLine`), or none: a straight line. An end further
     /// than 10 m from its Schacht needs `confirmed`.
@@ -118,57 +60,135 @@ impl DuctMutation {
         #[graphql(default)] confirmed: bool,
     ) -> ApiResult<Duct> {
         let mut connection = authenticated::get_connection(ctx).await?;
-        let stored: Duct = Duct::query()
-            .filter(schema::trasse::id.eq(duct_id))
-            .first(&mut connection)
-            .await?;
-        let geom = match &line {
-            Some(line) => {
-                checked_line(
-                    &mut connection,
-                    stored.schacht_a,
-                    stored.schacht_z,
-                    line,
-                    confirmed,
-                )
-                .await?
-            }
-            None => None,
-        };
-        Ok(diesel::update(schema::trasse::table.find(duct_id))
-            .set(schema::trasse::geom.eq(geom))
-            .returning(Duct::as_returning())
-            .get_result(&mut connection)
-            .await?)
+        set_line(&mut connection, duct_id, line.as_ref(), confirmed).await
     }
     /// Only a duct without cables.
     #[graphql(guard = "RoleGuard(Role::Admin)")]
     async fn delete_duct(&self, ctx: &Context<'_>, duct_id: i32) -> ApiResult<bool> {
         let mut connection = authenticated::get_connection(ctx).await?;
-        let cables = duct_cable_count(&mut connection, duct_id).await?;
-        if cables > 0 {
-            return Err(UserError::DuctHasCables { cables }.into());
-        }
-        let deleted = diesel::delete(schema::trasse::table.find(duct_id))
-            .execute(&mut connection)
-            .await?;
-        Ok(deleted > 0)
+        delete(&mut connection, duct_id).await
     }
+}
+
+/// See `createDuct` (also `saveMapChanges`).
+pub(super) async fn create(
+    connection: &mut AsyncPgConnection,
+    duct: DuctInput,
+    line: Option<&LineInput>,
+    confirmed: bool,
+) -> ApiResult<Duct> {
+    let description = duct.checked_description()?;
+    duct.check_delivery(connection).await?;
+    let geom = match line {
+        Some(line) => {
+            checked_line(connection, duct.schacht_a, duct.schacht_z, line, confirmed).await?
+        }
+        None => None,
+    };
+    Ok(diesel::insert_into(schema::trasse::table)
+        .values((
+            schema::trasse::schacht_a.eq(duct.schacht_a),
+            schema::trasse::schacht_z.eq(duct.schacht_z),
+            schema::trasse::description.eq(description),
+            schema::trasse::geom.eq(geom),
+            schema::trasse::eigentuemer_id.eq(duct.owner_id),
+            schema::trasse::leitungskataster.eq(duct.leitungskataster),
+            schema::trasse::lagebestimmung.eq(duct.lagebestimmung),
+            schema::trasse::breite_mm.eq(duct.width_mm),
+        ))
+        .returning(Duct::as_returning())
+        .get_result(connection)
+        .await?)
+}
+
+/// See `updateDuct`.
+pub(super) async fn update(
+    connection: &mut AsyncPgConnection,
+    duct_id: i32,
+    duct: DuctInput,
+) -> ApiResult<Duct> {
+    let description = duct.checked_description()?;
+    duct.check_delivery(connection).await?;
+    let stored: Duct = Duct::query()
+        .filter(schema::trasse::id.eq(duct_id))
+        .first(connection)
+        .await?;
+    let mut geom = stored_line_of(&stored);
+    if (stored.schacht_a, stored.schacht_z) != (duct.schacht_a, duct.schacht_z) {
+        if duct_cable_count(connection, duct_id).await? > 0 {
+            return Err(UserError::DuctEndsFixed.into());
+        }
+        if let Some(line) = geom {
+            let a = duct_line::schacht_position(connection, duct.schacht_a).await?;
+            let z = duct_line::schacht_position(connection, duct.schacht_z).await?;
+            geom = duct_line::stored_line(&duct_line::fit(line.points, &a, &z)?);
+        }
+    }
+    Ok(diesel::update(schema::trasse::table.find(duct_id))
+        .set((
+            schema::trasse::schacht_a.eq(duct.schacht_a),
+            schema::trasse::schacht_z.eq(duct.schacht_z),
+            schema::trasse::description.eq(description),
+            schema::trasse::geom.eq(geom),
+            schema::trasse::eigentuemer_id.eq(duct.owner_id),
+            schema::trasse::leitungskataster.eq(duct.leitungskataster),
+            schema::trasse::lagebestimmung.eq(duct.lagebestimmung),
+            schema::trasse::breite_mm.eq(duct.width_mm),
+        ))
+        .returning(Duct::as_returning())
+        .get_result(connection)
+        .await?)
+}
+
+/// See `setDuctLine`.
+pub(super) async fn set_line(
+    connection: &mut AsyncPgConnection,
+    duct_id: i32,
+    line: Option<&LineInput>,
+    confirmed: bool,
+) -> ApiResult<Duct> {
+    let stored: Duct = Duct::query()
+        .filter(schema::trasse::id.eq(duct_id))
+        .first(connection)
+        .await?;
+    let geom = match line {
+        Some(line) => {
+            checked_line(connection, stored.schacht_a, stored.schacht_z, line, confirmed).await?
+        }
+        None => None,
+    };
+    Ok(diesel::update(schema::trasse::table.find(duct_id))
+        .set(schema::trasse::geom.eq(geom))
+        .returning(Duct::as_returning())
+        .get_result(connection)
+        .await?)
+}
+
+/// See `deleteDuct`.
+pub(super) async fn delete(connection: &mut AsyncPgConnection, duct_id: i32) -> ApiResult<bool> {
+    let cables = duct_cable_count(connection, duct_id).await?;
+    if cables > 0 {
+        return Err(UserError::DuctHasCables { cables }.into());
+    }
+    let deleted = diesel::delete(schema::trasse::table.find(duct_id))
+        .execute(connection)
+        .await?;
+    Ok(deleted > 0)
 }
 
 /// The Schächte and description of a duct, and what the delivery to the Leitungskataster
 /// takes from it.
 #[derive(Debug, Clone, PartialEq, InputObject)]
-struct DuctInput {
-    schacht_a: i32,
-    schacht_z: i32,
-    description: Option<String>,
-    owner_id: i32,
+pub(super) struct DuctInput {
+    pub(super) schacht_a: i32,
+    pub(super) schacht_z: i32,
+    pub(super) description: Option<String>,
+    pub(super) owner_id: i32,
     /// Delivered to the Leitungskataster (crosses property boundaries)
-    leitungskataster: bool,
-    lagebestimmung: Genauigkeit,
+    pub(super) leitungskataster: bool,
+    pub(super) lagebestimmung: Genauigkeit,
     /// Millimetres, optional
-    width_mm: Option<i32>,
+    pub(super) width_mm: Option<i32>,
 }
 
 impl DuctInput {

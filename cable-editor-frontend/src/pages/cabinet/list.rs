@@ -7,14 +7,13 @@ use crate::{
         current_user::Role,
         list_schacht::{SchachtListEntry, fetch_schacht_list},
     },
-    pages::router::PlanView,
+    pages::router::{MapSelection, PlanView},
     util::{get_credentials, get_role},
 };
 use patternfly_yew::prelude::{
     Cell, CellContext, TableColumn, TableEntryRenderer, TableHeader, TableHeaderSortBy,
 };
 use std::rc::Rc;
-use uuid::Uuid;
 use yew::{
     Component, Context, Html, Properties, html,
     html::{IntoPropValue, Scope},
@@ -92,7 +91,7 @@ impl ListOfCabinets {
             };
             let new_schacht = (get_role(ctx.link()) >= Role::Planner).then(|| {
                 html! {
-                    <PlanLink to={PlanView::NewCabinet { id: Uuid::new_v4() }} class="pf-v6-c-button pf-m-primary">
+                    <PlanLink to={PlanView::Map { selection: MapSelection::NewSchacht }} class="pf-v6-c-button pf-m-primary">
                         {"Neuer Schacht"}
                     </PlanLink>
                 }

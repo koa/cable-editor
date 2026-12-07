@@ -32,3 +32,24 @@ fn fiber_icon(path: &'static str) -> Html {
         </svg>
     }
 }
+
+/// The map's tools (`pages/map/`): select, set a Schacht, draw a duct, pull in a cable
+#[function_component(IconSelect)]
+pub fn icon_select() -> Html {
+    html!(<i class="fas fa-arrow-pointer" aria-hidden="true"></i>)
+}
+
+#[function_component(IconPlaceSchacht)]
+pub fn icon_place_schacht() -> Html {
+    html!(<i class="fas fa-location-dot" aria-hidden="true"></i>)
+}
+
+#[function_component(IconDrawDuct)]
+pub fn icon_draw_duct() -> Html {
+    html!(<i class="fas fa-route" aria-hidden="true"></i>)
+}
+
+#[function_component(IconPullCable)]
+pub fn icon_pull_cable() -> Html {
+    html!(<i class="fas fa-plug" aria-hidden="true"></i>)
+}

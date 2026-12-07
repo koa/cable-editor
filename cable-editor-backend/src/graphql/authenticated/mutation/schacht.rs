@@ -25,18 +25,7 @@ impl SchachtMutation {
     #[graphql(guard = "RoleGuard(Role::Planner)")]
     async fn create_schacht(&self, ctx: &Context<'_>, schacht: SchachtInput) -> ApiResult<Schacht> {
         let mut connection = authenticated::get_connection(ctx).await?;
-        let values = schacht.values(&mut connection).await?;
-        Ok(diesel::insert_into(schema::schacht::table)
-            .values((
-                schema::schacht::name.eq(values.name),
-                schema::schacht::typ.eq(values.typ),
-                schema::schacht::geom.eq(values.geom),
-                schema::schacht::eigentuemer_id.eq(values.owner_id),
-                schema::schacht::lagebestimmung.eq(values.lagebestimmung),
-            ))
-            .returning(Schacht::as_returning())
-            .get_result(&mut connection)
-            .await?)
+        create(&mut connection, schacht).await
     }
     /// Replaces name, type, position, owner and Lagebestimmung of the Schacht; its ducts follow the position (their
     /// lines start and end at their Schächte, see the view trassen_mit_endpunkten).
@@ -48,51 +37,84 @@ impl SchachtMutation {
         schacht: SchachtInput,
     ) -> ApiResult<Schacht> {
         let mut connection = authenticated::get_connection(ctx).await?;
-        let values = schacht.values(&mut connection).await?;
-        Ok(diesel::update(schema::schacht::table.find(schacht_id))
-            .set((
-                schema::schacht::name.eq(values.name),
-                schema::schacht::typ.eq(values.typ),
-                schema::schacht::geom.eq(values.geom),
-                schema::schacht::eigentuemer_id.eq(values.owner_id),
-                schema::schacht::lagebestimmung.eq(values.lagebestimmung),
-            ))
-            .returning(Schacht::as_returning())
-            .get_result(&mut connection)
-            .await?)
+        update(&mut connection, schacht_id, schacht).await
     }
     /// Only a Schacht without panels and ducts.
     #[graphql(guard = "RoleGuard(Role::Admin)")]
     async fn delete_schacht(&self, ctx: &Context<'_>, schacht_id: i32) -> ApiResult<bool> {
         let mut connection = authenticated::get_connection(ctx).await?;
-        let panels: i64 = schema::panel::table
-            .filter(schema::panel::schacht_id.eq(schacht_id))
-            .count()
-            .get_result(&mut connection)
-            .await?;
-        let ducts: i64 = schema::trasse::table
-            .filter(
-                schema::trasse::schacht_a
-                    .eq(schacht_id)
-                    .or(schema::trasse::schacht_z.eq(schacht_id)),
-            )
-            .count()
-            .get_result(&mut connection)
-            .await?;
-        if panels > 0 || ducts > 0 {
-            return Err(UserError::SchachtReferenced { panels, ducts }.into());
-        }
-        let deleted = diesel::delete(schema::schacht::table.find(schacht_id))
-            .execute(&mut connection)
-            .await?;
-        Ok(deleted > 0)
+        delete(&mut connection, schacht_id).await
     }
+}
+
+/// A new Schacht (`createSchacht`, `saveMapChanges`).
+pub(super) async fn create(
+    connection: &mut AsyncPgConnection,
+    schacht: SchachtInput,
+) -> ApiResult<Schacht> {
+    let values = schacht.values(connection).await?;
+    Ok(diesel::insert_into(schema::schacht::table)
+        .values((
+            schema::schacht::name.eq(values.name),
+            schema::schacht::typ.eq(values.typ),
+            schema::schacht::geom.eq(values.geom),
+            schema::schacht::eigentuemer_id.eq(values.owner_id),
+            schema::schacht::lagebestimmung.eq(values.lagebestimmung),
+        ))
+        .returning(Schacht::as_returning())
+        .get_result(connection)
+        .await?)
+}
+
+/// See `updateSchacht`.
+pub(super) async fn update(
+    connection: &mut AsyncPgConnection,
+    schacht_id: i32,
+    schacht: SchachtInput,
+) -> ApiResult<Schacht> {
+    let values = schacht.values(connection).await?;
+    Ok(diesel::update(schema::schacht::table.find(schacht_id))
+        .set((
+            schema::schacht::name.eq(values.name),
+            schema::schacht::typ.eq(values.typ),
+            schema::schacht::geom.eq(values.geom),
+            schema::schacht::eigentuemer_id.eq(values.owner_id),
+            schema::schacht::lagebestimmung.eq(values.lagebestimmung),
+        ))
+        .returning(Schacht::as_returning())
+        .get_result(connection)
+        .await?)
+}
+
+/// See `deleteSchacht`.
+pub(super) async fn delete(connection: &mut AsyncPgConnection, schacht_id: i32) -> ApiResult<bool> {
+    let panels: i64 = schema::panel::table
+        .filter(schema::panel::schacht_id.eq(schacht_id))
+        .count()
+        .get_result(connection)
+        .await?;
+    let ducts: i64 = schema::trasse::table
+        .filter(
+            schema::trasse::schacht_a
+                .eq(schacht_id)
+                .or(schema::trasse::schacht_z.eq(schacht_id)),
+        )
+        .count()
+        .get_result(connection)
+        .await?;
+    if panels > 0 || ducts > 0 {
+        return Err(UserError::SchachtReferenced { panels, ducts }.into());
+    }
+    let deleted = diesel::delete(schema::schacht::table.find(schacht_id))
+        .execute(connection)
+        .await?;
+    Ok(deleted > 0)
 }
 
 /// Name, type and position of a Schacht, and what the delivery to the Leitungskataster takes
 /// from it.
 #[derive(Debug, Clone, PartialEq, InputObject)]
-struct SchachtInput {
+pub(super) struct SchachtInput {
     name: String,
     type_id: Option<i32>,
     /// Missing: the Schacht has no position

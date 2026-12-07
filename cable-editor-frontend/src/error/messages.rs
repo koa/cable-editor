@@ -15,6 +15,8 @@ pub fn user_error(error: &UserError) -> String {
         UserError::NotLoggedIn => "Nicht angemeldet, bitte die Seite neu laden".into(),
         UserError::NotAllowed => "Keine Berechtigung für diese Änderung".into(),
         UserError::NotFound { kind, id } => not_found(*kind, *id),
+        // The map selects the object; the reason is what tells what to do
+        UserError::MapChangeRefused { error, .. } => user_error(error),
         UserError::InvalidRequest => "Ungültige Anfrage (ein Fehler der App)".into(),
 
         UserError::NameMissing => "Der Name fehlt".into(),

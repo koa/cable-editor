@@ -2,20 +2,18 @@ use crate::components::load::Load;
 use crate::{
     components::{
         label_printer::{LabelText, PanelLabelButton, PrintLabelButton, check_printer_supported},
-        links::{CableLink, PanelLink, SchachtLink},
+        links::{CableLink, OwnerLink, PanelLink, SchachtLink, SchachtTypLink},
         page_layout::{PageLayout, object_title},
         plan_link::PlanLink,
         table::ListTable,
     },
     error::FrontendError,
+    geo::coordinates::format_lv95,
     graphql::authenticated::{
-        IdOrNew,
+        current_user::Role,
         schacht_cables::{SchachtCableEnd, SchachtCables, SchachtPanelEntry},
     },
-    pages::{
-        cabinet::properties::CabinetProperties,
-        router::{CabinetView, PlanView},
-    },
+    pages::router::{CabinetView, MapSelection, PlanView},
     util::{get_credentials, get_role},
 };
 use patternfly_yew::prelude::{
@@ -184,20 +182,34 @@ impl CabinetOverview {
             view: CabinetView::Edit,
         };
         let role = get_role(ctx.link());
-        let onsaved = ctx.link().callback(|()| Msg::Fetch);
+        let position = match schacht.position {
+            Some(point) => format!("{} / {}", format_lv95(point.e), format_lv95(point.n)),
+            None => "keine".to_string(),
+        };
+        let on_map = PlanView::Map {
+            selection: MapSelection::Schacht { id: schacht.id },
+        };
         html! {
             <>
                 <Title level={Level::H2}>{"Eigenschaften"}</Title>
+                // Edited on the map, also in the field (docs/karten-editor.md)
                 <DescriptionList>
+                    <DescriptionGroup term="Typ">
+                        {match &schacht.typ {
+                            Some(typ) => html!(<SchachtTypLink id={typ.id} text={typ.name.clone().unwrap_or_default()}/>),
+                            None => html!("kein Typ"),
+                        }}
+                    </DescriptionGroup>
+                    <DescriptionGroup term="Eigentümer"><OwnerLink text={schacht.owner.name.clone()}/></DescriptionGroup>
+                    <DescriptionGroup term="Position (LV95)">{position}</DescriptionGroup>
+                    <DescriptionGroup term="Lagebestimmung">{schacht.lagebestimmung.title()}</DescriptionGroup>
                     <DescriptionGroup term="Geändert">{schacht.changed_at.local()}</DescriptionGroup>
                 </DescriptionList>
-                // Editable for planners, read-only fields for readers (CabinetProperties itself).
-                // First on the page, so its map is visible without scrolling.
-                <CabinetProperties
-                    plan_id={ctx.props().plan_id}
-                    cabinet={IdOrNew::Id(ctx.props().cabinet_id)}
-                    {onsaved}
-                />
+                <div class="pf-v6-u-my-md">
+                    <PlanLink to={on_map} class="pf-v6-c-button pf-m-secondary">
+                        {if role >= Role::Planner { "Auf der Karte bearbeiten" } else { "Auf der Karte zeigen" }}
+                    </PlanLink>
+                </div>
                 <div class="cabinet-overview__lists">
                     <div>
                         <Title level={Level::H2}>{"Panels"}</Title>

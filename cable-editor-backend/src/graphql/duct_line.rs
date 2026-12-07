@@ -110,9 +110,13 @@ pub fn fit(mut points: Vec<Point>, a: &Point, z: &Point) -> Result<FittedLine, U
     if start_distance < SAME_POINT_METRES {
         trimmed.remove(0);
     }
-    // A single point can't be stored as line; one that close to its Schacht doesn't hurt
-    let points = if trimmed.len() == 1 { points } else { trimmed };
-    let removed_ends = (before - points.len()) as u32;
+    let removed_ends = (before - trimmed.len()) as u32;
+    // A single point is stored twice, as a line needs two (trassen_mit_endpunkten leaves out the
+    // repeated one)
+    let points = match trimmed.as_slice() {
+        [point] => vec![*point, *point],
+        _ => trimmed,
+    };
     Ok(FittedLine {
         points: points.into(),
         reversed,
@@ -307,10 +311,10 @@ mod tests {
     }
 
     #[test]
-    fn keeps_an_end_rather_than_a_single_point() {
+    fn stores_a_single_point_twice() {
         let line = fit_xy(&[(A.0 + 0.25, A.1), (A.0 + 50.0, A.1 + 5.0)]);
-        assert_eq!(xs(&line), vec![0.25, 50.0]);
-        assert_eq!(line.removed_ends, 0);
+        assert_eq!(xs(&line), vec![50.0, 50.0]);
+        assert_eq!(line.removed_ends, 1);
     }
 
     #[test]

@@ -321,6 +321,47 @@ await gql(setUsage, { pl: wrong, c: [ports[4][0], ports[4][1]].map((portId) => (
 await gql('mutation($d:Int!){ deleteDuct(ductId:$d) }', { d: duct.createDuct.id });
 await gql('mutation($id:Int!){ deleteSchacht(schachtId:$id) }', { id: schachtId });
 
+// ---------------------------------------------------------------- the map's collected changes
+// saveMapChanges: new objects with temporary ids referring to each other, all or nothing, a
+// refusal naming its object (docs/karten-editor.md)
+const save = 'mutation($c:MapChangesInput!){ saveMapChanges(changes:$c) { new id } }';
+const mapStart = (await gql('{ schacht(schachtId:6) { location { lat lng } } }')).schacht.location;
+const mapEnd = { lat: mapStart.lat + 0.0004, lng: mapStart.lng + 0.0006 };
+const mapBend = { lat: mapStart.lat + 0.0003, lng: mapStart.lng + 0.0001 };
+const asPoint = (p) => ({ x: p.lng, y: p.lat });
+const newSchacht = (name, at) => ({ name, typeId: 0, position: { wgs84: at }, ownerId: 1, lagebestimmung: 'UNGENAU' });
+const newDuct = (object, a, z, line) => ({ object, schachtA: a, schachtZ: z, ownerId: 1, leitungskataster: false, lagebestimmung: 'UNGENAU', line });
+const schachtCount = async () => (await gql('{ listSchacht { id } }')).listSchacht.length;
+const mapBefore = await schachtCount();
+const saved = (await gql(save, { c: {
+  schaechte: [{ object: { new: 's1' }, schacht: newSchacht('Karte Neu', mapEnd) }],
+  ducts: [newDuct({ new: 'd1' }, { id: 6 }, { new: 's1' }, { system: 'WGS84', points: [mapStart, mapBend, mapEnd].map(asPoint) })],
+  cables: [{ object: { new: 'c1' }, name: 'Karte K', fibers: { bundleCount: 1, fiberCount: 12 }, path: [{ new: 'd1' }] }],
+} })).saveMapChanges;
+const idOf = Object.fromEntries(saved.map((c) => [c.new, c.id]));
+check('saveMapChanges returns the ids of the new objects', ['s1', 'd1', 'c1'].every((n) => Number.isInteger(idOf[n])), JSON.stringify(saved));
+const drawn = (await gql('query($d:Int!,$c:Int!){ duct(ductId:$d) { schachtA { id } schachtZ { name } line { lat } } cable(cableId:$c) { name path { segments { duct { id } } } } }', { d: idOf.d1, c: idOf.c1 }));
+check('a new duct to a new Schacht with its course as drawn', drawn.duct.schachtA.id === 6 && drawn.duct.schachtZ.name === 'Karte Neu' && drawn.duct.line.length === 3, JSON.stringify(drawn.duct));
+check('a new cable through the new duct', drawn.cable.name === 'Karte K' && drawn.cable.path.segments.map((s) => s.duct.id).join() === String(idOf.d1), JSON.stringify(drawn.cable));
+await refused('saveMapChanges refuses a change naming its object', save, { c: {
+  schaechte: [{ object: { new: 's2' }, schacht: newSchacht('Karte Zwei', mapBend) }],
+  ducts: [newDuct({ new: 'd2' }, { new: 's2' }, { new: 's2' }, null)],
+} }, { code: 'MapChangeRefused', object: { kind: 'Duct', id: null, new: 'd2' }, error: { code: 'SameSchachtAtBothEnds' } });
+check('a refused saveMapChanges stores nothing', (await schachtCount()) === mapBefore + 1);
+const k1Usages = [1, 2, 3, 4, 5, 6].map((f) => ({ fiber: f }));
+const k1Refusal = await run(save, { c: { cables: [{ object: { id: cables.K1 }, name: 'K1', fibers: { bundleCount: 4, fiberCount: 12 }, path: throughBerg.map((id) => ({ id })) }] } });
+const k1Reason = k1Refusal.errors?.[0]?.extensions?.userError;
+check('saveMapChanges refuses a path breaking port usages', k1Reason?.code === 'MapChangeRefused' && k1Reason.object.kind === 'Cable' && k1Reason.object.id === cables.K1
+  && k1Reason.error.code === 'PortUsagesBroken' && k1Reason.error.usages.length === k1Usages.length, JSON.stringify(k1Reason).slice(0, 200));
+// Moved: its duct's ends follow, the course between stays
+await gql(save, { c: { schaechte: [{ object: { id: idOf.s1 }, schacht: newSchacht('Karte Neu', { lat: mapEnd.lat + 0.0001, lng: mapEnd.lng }) }] } });
+const followed = (await gql('query($d:Int!){ duct(ductId:$d) { line { lat } } }', { d: idOf.d1 })).duct.line;
+check('a Schacht moved on the map takes its duct along', followed.length === 3 && near(followed[2].lat, mapEnd.lat + 0.0001, 1e-7) && near(followed[1].lat, mapBend.lat, 1e-7), JSON.stringify(followed));
+await refused('saveMapChanges deletes a duct with cables only after the cable', save, { c: { deleteDucts: [idOf.d1] } },
+  { code: 'MapChangeRefused', object: { kind: 'Duct', id: idOf.d1, new: null }, error: { code: 'DuctHasCables', cables: 1 } });
+await gql(save, { c: { deleteCables: [idOf.c1], deleteDucts: [idOf.d1], deleteSchaechte: [idOf.s1] } });
+check('saveMapChanges deletes cable, duct and Schacht in order', (await schachtCount()) === mapBefore);
+
 // ---------------------------------------------------------------- owners
 const OWNER = 'id name lkName isDefault schachtCount ductCount deliveredDuctCount';
 const owners = await gql(`{ listOwner { ${OWNER} } }`);

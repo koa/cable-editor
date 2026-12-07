@@ -12,7 +12,6 @@ use yew::{
 
 pub mod list_cabinet;
 pub mod list_cabinet_type;
-pub mod list_cable;
 pub mod list_duct;
 pub mod list_panel;
 pub mod list_plan;

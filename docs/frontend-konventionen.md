@@ -60,20 +60,22 @@ und was das Backend liefert, steht in `fehlermeldungen.md`, der Aufbau des Bread
 - Im Menü einer Ebene stehen die Ansichten, mit denen man am Objekt arbeitet (Übersicht,
   Panels bearbeiten, Fasern auflegen). „Bearbeiten“ der Eigenschaften eines Objekts steht nicht
   im Menü, sondern als Knopf auf der Übersicht des Objekts, sichtbar ab der nötigen Rolle.
-  Ausnahmen sind Kabel und Schacht: Sie haben nur eine Seite, die die Einstellungen zeigt und,
-  mit der nötigen Rolle, ändern lässt (für Leser schreibgeschützt); dort gibt es keinen Knopf
-  „Bearbeiten“. Beim Schacht bleiben die Panels eine eigene Ansicht („Panels bearbeiten“), weil
-  sie kein Formularfeld sind, sondern ein eigener Editor.
-- Ein neues Objekt zeigt im Breadcrumb als letztes Element „Neuer Schacht“ usw., als Text, für
-  alle Arten gleich.
+  Ausnahmen sind Schacht, Trasse und Kabel: Ihre Eigenschaften und ihre Geometrie werden auf der
+  Karte bearbeitet (`docs/karten-editor.md`); ihre Seiten zeigen sie und führen mit „Auf der Karte
+  bearbeiten“ dorthin, das Kabel hat keine eigene Seite mehr (sein Link öffnet es auf der Karte).
+  Beim Schacht bleiben die Panels eine eigene Ansicht („Panels bearbeiten“), weil sie kein
+  Formularfeld sind, sondern ein eigener Editor.
+- Ein neues Objekt mit eigener Seite (Schachttyp) zeigt im Breadcrumb als letztes Element
+  „Neuer Schachttyp“, als Text.
 - Was wie ein Knopf aussieht und navigiert, ist ein `PlanLink` mit Knopf-Klassen; Seiten bauen
   kein rohes `Link<AppRoute>`.
-- Neue Objekte anlegen: Objekte mit vielen Feldern, Karte oder Datei (Schacht, Trasse, Kabel,
-  Schachttyp) bekommen keine eigene Seite zum Anlegen, sondern öffnen dieselbe Seite wie zum
-  Bearbeiten, mit `IdOrNew` als Schlüssel (`New…`); was sich beim Anlegen unterscheidet (Beschriftung
-  „Anlegen“, Vorgaben), unterscheidet die Komponente selbst. Objekte mit ein bis zwei Feldern
-  (Eigentümer, Planung) bekommen einen Dialog. Nach dem Anlegen steht das Objekt in der Liste bzw.
-  auf seiner Seite.
+- Neue Objekte anlegen: Schacht, Trasse und Kabel entstehen auf der Karte mit ihrem Werkzeug
+  („Neuer Schacht“ usw. in den Listen öffnet die Karte damit) und werden mit den übrigen
+  gesammelten Änderungen gespeichert („Speichern“, Toast „3 Änderungen gespeichert“). Der
+  Schachttyp öffnet dieselbe Seite wie zum Bearbeiten, mit `IdOrNew` als Schlüssel
+  (`NewCabinetType`); was sich beim Anlegen unterscheidet (Beschriftung „Anlegen“, Vorgaben),
+  unterscheidet die Komponente selbst. Objekte mit ein bis zwei Feldern (Eigentümer, Planung)
+  bekommen einen Dialog. Nach dem Anlegen steht das Objekt in der Liste bzw. auf seiner Seite.
 
 ## 3. Verlinkung zwischen den Pages
 
@@ -225,9 +227,10 @@ Schrittweise, je ein Commit, jeder vor dem Commit durchgesehen:
    Oberfläche (die Regel `plan-statt-planung` prüft die Texte); das Kabel auf einer Seite für
    Ansehen, Anlegen und Bearbeiten (`PlanView::NewCable { id }`, `EditCable` mit `IdOrNew`, kein
    Dialog). `createCable` nimmt Name, Fasern und Kabelweg auf einmal und verweigert einen leeren
-   Weg, damit es kein Kabel ohne Segment gibt; danach öffnet die Kabelseite.
+   Weg, damit es kein Kabel ohne Segment gibt; danach öffnet die Kabelseite. Seit 07.12.2026
+   ersetzt die Karte diese Seite (`docs/karten-editor.md`).
 6. (erledigt) Warnung bei ungespeicherten Änderungen (`components/unsaved.rs`): `UnsavedGuard`
-   um den Router, `Unsaved` in den Formularen der Schächte, Trassen, Schachttypen, Kabel, in
+   um den Router, `Unsaved` auf der Karte (Schächte, Trassen, Kabel), in den Schachttypen, in
    Planung, Panel-Editor, Fasern auflegen und Loops. `pages.mjs` prüft Link, „Zurück“ und
    das Schliessen des Fensters (`LEAVE_FLOWS`) und dass nach dem Speichern nicht mehr gefragt wird.
 7. (erledigt) Tabellen und Komponenten nach Abschnitt 6: `Panel`, `Label`, `List`,
@@ -238,14 +241,10 @@ Schrittweise, je ein Commit, jeder vor dem Commit durchgesehen:
 
 ## Entschieden
 
-- **Kabel anlegen und bearbeiten:** eine Seite mit `IdOrNew` als Schlüssel, kein Dialog; das
-  Anlegen unterscheidet sich nur in Beschriftung und Vorgaben.
-- **Kabelseite:** Übersicht und Editor bleiben eine Seite; Leser sehen die Einstellungen,
-  Berechtigte ändern sie dort. Beim Schacht ist die Übersicht seit 02.10.2026 ebenso eine Seite:
-  Panels, Kabel und die Eigenschaften (eingebettet, für Leser schreibgeschützt) zusammen, kein
-  Knopf „Bearbeiten“ mehr. Bei der Trasse bleibt die Übersicht vorerst mit dem Knopf
-  „Bearbeiten“ getrennt, mit derselben Begründung wie zuvor beim Schacht (die Übersicht enthält
-  was nicht zum Formular gehört); das ist eine bewusste Inkonsistenz, keine vergessene Anpassung.
+- **Schacht, Trasse, Kabel bearbeiten (seit 07.12.2026):** auf der Karte, für alle drei gleich
+  (`docs/karten-editor.md`): die Änderungen werden gesammelt und zusammen gespeichert. Die
+  früheren Seiten (neuer Schacht, Trasse bearbeiten, neue Trasse, die Kabelseite, die Eigenschaften
+  in der Schacht-Übersicht) gibt es nicht mehr.
 - **Planung:** so heisst der Plan in der Oberfläche.
 - **Warnung beim Verlassen:** die App fragt selbst nach (siehe 5) und fängt Klicks und „Zurück“
   global ab, weil der Router den Wechsel nicht abfangen lässt; dadurch muss nicht jeder Link

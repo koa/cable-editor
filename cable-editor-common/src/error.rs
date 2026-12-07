@@ -20,6 +20,16 @@ pub enum ObjectKind {
     LkmapDelivery,
 }
 
+/// An object of the map's collected changes: a stored one by its `id`, a new one by the
+/// temporary id the map gave it (`new`).
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MapObject {
+    pub kind: ObjectKind,
+    pub id: Option<i32>,
+    pub new: Option<Box<str>>,
+}
+
 /// A plan and how many ports in it a cable is attached to.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -185,6 +195,13 @@ pub enum UserError {
     },
     /// No delivered duct and no Schacht where one ends has a position
     NothingToDeliver,
+
+    // The map's collected changes (saveMapChanges)
+    /// One of the changes was refused for `error`; `object` tells which, so the map selects it
+    MapChangeRefused {
+        object: MapObject,
+        error: Box<UserError>,
+    },
 
     // Netbox sync
     /// Netbox refused a step; `detail` is Netbox's answer, for support

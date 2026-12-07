@@ -46,6 +46,9 @@ pub trait ToastText {
 impl ToastText for FrontendError {
     fn toast_text(&self) -> Html {
         match self {
+            FrontendError::User(UserError::MapChangeRefused { error, .. }) => {
+                FrontendError::User(error.as_ref().clone()).toast_text()
+            }
             FrontendError::User(UserError::PortUsagesBroken { usages }) => html! {
                 <>
                     <p>{self.title()}</p>

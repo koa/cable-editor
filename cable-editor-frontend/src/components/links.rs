@@ -4,7 +4,7 @@
 //! `plan_link::PlanNameLink`.
 use crate::{
     components::plan_link::{PlanLink, PlanViewLink},
-    pages::router::{CabinetView, CableView, DuctView, PanelView, PlanView},
+    pages::router::{CabinetView, DuctView, MapSelection, PanelView, PlanView},
 };
 use yew::{AttrValue, Html, Properties, function_component, html};
 
@@ -45,9 +45,9 @@ pub fn PanelLink(props: &ElementLinkProps) -> Html {
 
 #[function_component]
 pub fn CableLink(props: &ElementLinkProps) -> Html {
-    let to = PlanView::Cable {
-        id: props.id,
-        view: CableView::Edit,
+    // A cable is its path, edited on the map
+    let to = PlanView::Map {
+        selection: MapSelection::Cable { id: props.id },
     };
     element_link(to, props)
 }

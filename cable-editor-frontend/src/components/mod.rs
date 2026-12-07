@@ -1,5 +1,4 @@
 pub mod cabinet;
-pub mod cable_map;
 pub mod dialog;
 pub mod fiber;
 pub mod icon_button;

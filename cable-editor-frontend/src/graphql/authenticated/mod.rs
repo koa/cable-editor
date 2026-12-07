@@ -5,7 +5,6 @@ use std::{
 use uuid::Uuid;
 
 pub mod cabinet_details;
-pub mod cable_details;
 pub mod connections;
 pub mod current_user;
 pub mod duct_details;
@@ -18,6 +17,7 @@ pub mod list_plans;
 pub mod list_schacht;
 pub mod lkmap;
 pub mod map;
+pub mod map_editor;
 pub mod netbox_sync;
 pub mod owners;
 pub mod panel_navigation;
@@ -212,6 +212,27 @@ pub enum IdOrNew {
 impl From<i32> for IdOrNew {
     fn from(value: i32) -> Self {
         IdOrNew::Id(value)
+    }
+}
+
+/// The value of its `Select` option: the id, or the temporary id of a new object.
+impl std::fmt::Display for IdOrNew {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            IdOrNew::Id(id) => write!(f, "{id}"),
+            IdOrNew::Temporary(uuid) => write!(f, "{uuid}"),
+        }
+    }
+}
+
+impl std::str::FromStr for IdOrNew {
+    type Err = uuid::Error;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value.parse() {
+            Ok(id) => Ok(IdOrNew::Id(id)),
+            Err(_) => value.parse().map(IdOrNew::Temporary),
+        }
     }
 }
 

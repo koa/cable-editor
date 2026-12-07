@@ -26,17 +26,18 @@ const ROUTES = [
   { v: ['AppRoute::Plan', 'PlanView::Edit'], path: '/plan/1/edit' },
   { v: ['PlanView::WorkOrder'], path: '/plan/1/workorder' },
   { v: ['PlanView::ListOfCabinets'], path: '/plan/0/listofcabinets' },
-  { v: ['PlanView::NewCabinet'], path: `/plan/0/newcabinet/${NEW_ID}`, needs: 'PLANNER' },
   { v: ['PlanView::Cabinet', 'CabinetView::Overview'], path: '/plan/0/cabinet/1/overview' },
   { v: ['CabinetView::Edit'], path: '/plan/0/cabinet/1/edit', needs: 'PLANNER' },
   { v: ['PlanView::ListOfCables'], path: '/plan/0/listofcables' },
-  { v: ['PlanView::NewCable'], path: `/plan/0/newcable/${NEW_ID}`, needs: 'PLANNER' },
-  { v: ['PlanView::Cable', 'CableView::Edit'], path: '/plan/0/cable/11/edit' },
-  { v: ['PlanView::Map'], path: '/plan/0/map' },
+  { v: ['PlanView::Map', 'MapSelection::Nothing'], path: '/plan/0/map' },
+  { v: ['MapSelection::Schacht'], path: '/plan/0/map/schacht/1' },
+  { v: ['MapSelection::Duct'], path: '/plan/0/map/duct/711' },
+  { v: ['MapSelection::Cable'], path: '/plan/0/map/cable/11' },
+  { v: ['MapSelection::NewSchacht'], path: '/plan/0/map/newschacht', needs: 'PLANNER' },
+  { v: ['MapSelection::NewDuct'], path: '/plan/0/map/newduct', needs: 'PLANNER' },
+  { v: ['MapSelection::NewCable'], path: '/plan/0/map/newcable', needs: 'PLANNER' },
   { v: ['PlanView::ListOfDucts'], path: '/plan/0/listofducts' },
-  { v: ['PlanView::NewDuct'], path: `/plan/0/newduct/${NEW_ID}`, needs: 'PLANNER' },
   { v: ['PlanView::Duct', 'DuctView::Show'], path: '/plan/0/duct/711/show' },
-  { v: ['DuctView::Properties'], path: '/plan/0/duct/711/properties' },
   { v: ['PlanView::ListOfOwners'], path: '/plan/0/listofowners' },
   { v: ['PlanView::ListOfCabinetTypes'], path: '/plan/0/listofcabinettypes' },
   { v: ['PlanView::NewCabinetType'], path: `/plan/0/newcabinettype/${NEW_ID}`, needs: 'ADMIN' },
@@ -52,8 +53,10 @@ const ROUTES = [
 // Objects that don't exist: the page shows "<Art> <Id> nicht gefunden" as an alert (Abschnitt 4)
 const NOT_FOUND = [
   { path: '/plan/0/cabinet/99999/overview', text: /Schacht 99999 nicht gefunden/ },
-  { path: '/plan/0/cable/99999/edit', text: /Kabel 99999 nicht gefunden/ },
+  { path: '/plan/0/map/cable/99999', text: /Kabel 99999 nicht gefunden/ },
   { path: '/plan/0/duct/99999/show', text: /Trasse 99999 nicht gefunden/ },
+  { path: '/plan/0/map/schacht/99999', text: /Schacht 99999 nicht gefunden/ },
+  { path: '/plan/0/map/duct/99999', text: /Trasse 99999 nicht gefunden/ },
   { path: '/plan/0/panel/99999/show', text: /Panel 99999 nicht gefunden/ },
   { path: '/plan/99999/edit', text: /Plan(ung)? 99999 nicht gefunden/ },
   { path: '/plan/0/cabinettype/99999', text: /Schachttyp 99999 nicht gefunden/, needs: 'ADMIN' },
@@ -64,43 +67,36 @@ const NOT_FOUND = [
 // picks the field to change (index among the text fields), `click` the button, `confirm` the
 // button of the dialog asking first.
 const FAILING_CHANGES = [
-  { path: '/plan/0/duct/711/properties', needs: 'PLANNER', input: 2, click: /^Speichern$/, title: /Trasse konnte nicht gespeichert werden/ },
-  { path: '/plan/0/cabinet/1/overview', needs: 'PLANNER', input: 0, click: /^Speichern$/, title: /Schacht konnte nicht gespeichert werden/ },
-  { path: '/plan/0/cabinet/1/overview', needs: 'ADMIN', click: /^Löschen$/, confirm: /^(Ja|Löschen)$/, title: /Schacht konnte nicht gelöscht werden/ },
+  // The map saves what it collected at once (docs/karten-editor.md)
+  { path: '/plan/0/map/schacht/1', needs: 'PLANNER', input: 0, click: /^Speichern$/, title: /Änderungen? konnten? nicht gespeichert werden/ },
   { path: '/plan/1/edit', needs: 'PLANNER', input: 0, click: /^Umbenennen$/, title: /Plan(ung)? konnte nicht gespeichert werden/ },
   { path: '/plan/0/cabinettype/1', needs: 'ADMIN', input: 0, click: /^Speichern$/, title: /Schachttyp konnte nicht gespeichert werden/ },
   { path: '/plan/1/panel/22/edit', needs: 'PLANNER', input: 0, click: /Speichern$/, title: /(Ports|Panel) konnte(n)? nicht gespeichert werden/ },
   { path: '/plan/0/netbox', needs: 'ADMIN', click: /^Jetzt synchronisieren$/, title: /konnte nicht angestossen werden/ },
-  { path: `/plan/0/newcable/${NEW_ID}`, needs: 'PLANNER', input: 0, text: 'Konventionstest', pickDuct: true, click: /^Anlegen$/, title: /Kabel konnte nicht angelegt werden/ },
 ];
 
 // A change that works: a success toast titled "<Objekt> <Vergangenheit>" (Abschnitt 5) and the
 // page the doc says follows (`then`, default: stays); before the change the button is disabled
 // (`untouched`: "Speichern" only with changes). Deleting comes last, it changes what the mock has.
 const SUCCESSFUL_CHANGES = [
-  { path: '/plan/0/duct/711/properties', needs: 'PLANNER', input: 2, click: /^Speichern$/, untouched: true, title: /^Trasse gespeichert$/, then: '/plan/0/duct/711/show' },
-  { path: '/plan/0/cabinet/1/overview', needs: 'PLANNER', input: 0, click: /^Speichern$/, untouched: true, title: /^Schacht gespeichert$/ },
+  { path: '/plan/0/map/schacht/1', needs: 'PLANNER', input: 0, click: /^Speichern$/, title: /^1 Änderung gespeichert$/ },
+  { path: '/plan/0/map/cable/11', needs: 'PLANNER', input: 0, click: /^Speichern$/, title: /^1 Änderung gespeichert$/ },
   { path: '/plan/1/edit', needs: 'PLANNER', input: 0, click: /^Umbenennen$/, untouched: true, title: /^Planung umbenannt$/ },
   { path: '/plan/0/cabinettype/1', needs: 'ADMIN', input: 0, click: /^Speichern$/, untouched: true, title: /^Schachttyp gespeichert$/ },
   { path: '/plan/1/panel/22/edit', needs: 'PLANNER', input: 0, click: /^Speichern$/, untouched: true, title: /^Ports gespeichert$/ },
   { path: '/plan/0/netbox', needs: 'ADMIN', click: /^Jetzt synchronisieren$/, title: /^Sync angestossen$/ },
   { path: '/listofplans', needs: 'PLANNER', click: /^Neue Planung$/, dialog: { input: 0, text: 'Konventionstest', click: /^Anlegen$/ }, title: /^Planung angelegt$/ },
-  // A new cable needs a duct (its path), its page follows
-  { path: `/plan/0/newcable/${NEW_ID}`, needs: 'PLANNER', input: 0, text: 'Konventionstest', pickDuct: true, click: /^Anlegen$/, title: /^Kabel angelegt$/, then: /^\/plan\/0\/cable\/\d+\/edit$/ },
   // Creates a Schachttyp (its page follows) and deletes it again
   { path: `/plan/0/newcabinettype/${NEW_ID}`, needs: 'ADMIN', input: 0, text: 'Konventionstest', click: /^Anlegen$/, title: /^Schachttyp angelegt$/, then: /^\/plan\/0\/cabinettype\/\d+$/,
     next: { click: /^Löschen$/, confirm: /^(Ja|Löschen)$/, title: /^Schachttyp gelöscht$/, then: '/plan/0/listofcabinettypes' } },
-  { path: '/plan/0/cable/11/edit', needs: 'ADMIN', click: /^Löschen$/, confirm: /^(Ja|Löschen)$/, title: /^Kabel gelöscht$/, then: '/plan/0/listofcables' },
 ];
 // Pages holding input that isn't stored yet (Abschnitt 5, "Verlassen"): `input` picks the text
-// field to change (`text` the new value), `pickDuct` adds a path to a new cable.
+// field to change (`text` the new value).
 const LEAVE_FLOWS = [
-  { path: '/plan/0/duct/711/properties', needs: 'PLANNER', input: 2 },
-  { path: '/plan/0/cabinet/1/overview', needs: 'PLANNER', input: 0 },
+  { path: '/plan/0/map/schacht/1', needs: 'PLANNER', input: 0 },
   { path: '/plan/1/edit', needs: 'PLANNER', input: 0 },
   { path: '/plan/0/cabinettype/1', needs: 'ADMIN', input: 0 },
   { path: '/plan/1/panel/22/edit', needs: 'PLANNER', input: 0 },
-  { path: `/plan/0/newcable/${NEW_ID}`, needs: 'PLANNER', input: 0, text: 'Konventionstest', pickDuct: true },
 ];
 const RANK = { READER: 0, PLANNER: 1, ADMIN: 2 };
 const allowed = (route) => RANK[ROLE] >= RANK[route.needs ?? 'READER'];
@@ -120,7 +116,7 @@ function report(id, step, where, message) {
 
 // ---------------------------------------------------------------- coverage of the routes
 const router = fs.readFileSync(path.join(HERE, '../../cable-editor-frontend/src/pages/router.rs'), 'utf8');
-const variants = ['AppRoute', 'PlanView', 'CabinetView', 'CableView', 'DuctView', 'PanelView'].flatMap((name) => {
+const variants = ['AppRoute', 'PlanView', 'MapSelection', 'CabinetView', 'DuctView', 'PanelView'].flatMap((name) => {
   const body = router.match(new RegExp(`pub enum ${name} \\{([\\s\\S]*?)\\n\\}`))?.[1] ?? '';
   const list = [...body.matchAll(/^    ([A-Z]\w*)/gm)].map((m) => `${name}::${m[1]}`);
   if (!list.length) failures.push(`router.rs: enum ${name} nicht gefunden (Prüfung anpassen)`);
@@ -253,12 +249,6 @@ async function checkNotFound(browser, entry) {
 }
 
 // The path of a new cable: the first duct of the dialog "Trasse auswählen"
-async function pickDuct(page) {
-  await page.locator('main button:visible', { hasText: /^Trasse auswählen$/ }).first().click();
-  await page.locator('.pf-v6-c-modal-box tbody tr').first().click();
-  await page.waitForTimeout(500);
-}
-
 async function checkFailingChange(browser, entry) {
   const where = `${entry.path} „${entry.click.source}“ (Desktop, ${ROLE})`;
   if (RANK[ROLE] < RANK[entry.needs ?? 'READER']) return;
@@ -272,7 +262,6 @@ async function checkFailingChange(browser, entry) {
       typed = entry.text ?? `${await field.inputValue()} x`;
       await field.fill(typed);
     }
-    if (entry.pickDuct) await pickDuct(page);
     await page.locator('main button:visible', { hasText: entry.click }).first().click();
     if (entry.confirm) {
       await page.locator('.pf-v6-c-modal-box button', { hasText: entry.confirm }).first().click();
@@ -306,7 +295,6 @@ async function checkSuccessfulChange(browser, entry) {
         const field = page.locator('main input[type=text]:visible').nth(step.input);
         await field.fill(step.text ?? `${await field.inputValue()} x`);
       }
-      if (step.pickDuct) await pickDuct(page);
       await button.click();
       if (step.dialog) {
         await page.locator('.pf-v6-c-modal-box input[type=text]:visible').nth(step.dialog.input).fill(step.dialog.text);
@@ -378,7 +366,6 @@ async function openInApp(page, path) {
 async function change(page, entry) {
   const field = page.locator('main input[type=text]:visible').nth(entry.input);
   await field.fill(entry.text ?? `${await field.inputValue()} x`);
-  if (entry.pickDuct) await pickDuct(page);
   await page.waitForTimeout(300);
   return field;
 }

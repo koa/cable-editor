@@ -12,7 +12,7 @@ use crate::{
         duct_details::{DuctDetails, fetch_duct_details},
         schacht_types::type_icon,
     },
-    pages::router::{CabinetView, DuctView, PlanView},
+    pages::router::{CabinetView, MapSelection, PlanView},
     util::{get_credentials, get_role, navigate},
 };
 use cable_editor_common::ObjectKind;
@@ -95,9 +95,8 @@ impl Component for ShowDuct {
         let loaded = self.duct.loaded();
         let title = object_title("Trasse", loaded.map(DuctDetails::title));
         let content = self.duct.view(|duct| {
-            let edit = PlanView::Duct {
-                id: duct.id,
-                view: DuctView::Properties,
+            let edit = PlanView::Map {
+                selection: MapSelection::Duct { id: duct.id },
             };
             html! {
                 <>
@@ -106,7 +105,7 @@ impl Component for ShowDuct {
                     if get_role(ctx.link()) >= Role::Planner {
                         <div class="pf-v6-u-mt-md">
                             <PlanLink to={edit} class="pf-v6-c-button pf-m-secondary">
-                                {"Bearbeiten"}
+                                {"Auf der Karte bearbeiten"}
                             </PlanLink>
                         </div>
                     }

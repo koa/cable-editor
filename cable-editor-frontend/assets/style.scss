@@ -758,19 +758,360 @@ body {
   }
 }
 
-// pages/map.rs: the page scrolls, so the map needs a height of its own
-.map-view {
+// pages/map.rs: the map fills the page below its title, so the page doesn't scroll; beside it
+// the panel (patternfly-yew's Drawer), on phones a sheet over the map's lower part
+.map-page {
   position: relative;
   // Keeps Leaflet's z-indexes (up to 1000) inside the map, below e.g. the breadcrumb's menus
   isolation: isolate;
-  height: 70vh;
+  // below the breadcrumb and title, above the label printer's bar
+  height: calc(100dvh - 15rem);
   min-height: 20rem;
+
+  > .pf-v6-c-drawer {
+    height: 100%;
+  }
+
+  .pf-v6-c-drawer__content > .pf-v6-c-drawer__body {
+    height: 100%;
+    padding: 0;
+  }
+
+  .pf-v6-c-drawer__panel {
+    --pf-v6-c-drawer__panel--md--FlexBasis: 24rem;
+  }
+
+  // Room for "Leitungskataster" and "Lagebestimmung" without breaking them
+  .pf-v6-c-description-list {
+    --pf-v6-c-description-list--m-horizontal__term--width: 9.5rem;
+  }
+}
+
+.map-page__map {
+  height: 100%;
+  border-radius: var(--pf-t--global--border--radius--small);
+}
+
+// The sheet on phones: its head only, or all of it up to most of the map
+.map-page--sheet-closed .pf-v6-c-drawer__panel,
+.map-page--sheet-open .pf-v6-c-drawer__panel {
+  --pf-v6-c-drawer__panel--FlexBasis: auto;
+  border-start-start-radius: var(--pf-t--global--border--radius--large);
+  border-start-end-radius: var(--pf-t--global--border--radius--large);
+  box-shadow: var(--pf-t--global--box-shadow--lg);
+}
+
+.map-page--sheet-closed .pf-v6-c-drawer__panel {
+  max-height: 7.5rem;
+  overflow: hidden;
+}
+
+.map-page--sheet-open .pf-v6-c-drawer__panel {
+  max-height: 50%;
+}
+
+// The sheet's handle: a tap opens or closes it
+.map-page__handle {
+  display: block;
+  width: 100%;
+  padding-block: 0 var(--pf-t--global--spacer--sm);
+  border: 0;
+  background: none;
+  cursor: pointer;
+
+  &::before {
+    content: "";
+    display: block;
+    width: 2.5rem;
+    height: 0.25rem;
+    margin-inline: auto;
+    border-radius: var(--pf-t--global--border--radius--pill);
+    background: var(--pf-t--global--border--color--default);
+  }
+}
+
+.map-page__title {
+  display: flex;
+  align-items: center;
+  gap: var(--pf-t--global--spacer--sm);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.map-page__icon {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.map-page__actions {
   margin-block-start: var(--pf-t--global--spacer--md);
 }
 
-.map-view__map {
-  height: 100%;
+.map-page__list {
+  margin: 0;
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+// The tools and the hint what a click does, over the map's top between Leaflet's controls
+// (above their z-index of 1000, .map-page keeps it inside)
+.map-page .pf-v6-c-drawer__content > .pf-v6-c-drawer__body {
+  position: relative;
+}
+
+.map-page__overlay {
+  position: absolute;
+  z-index: 1001;
+  inset-block-start: var(--pf-t--global--spacer--sm);
+  inset-inline: 3.25rem 3.75rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--pf-t--global--spacer--sm);
+  pointer-events: none;
+
+  > * {
+    pointer-events: auto;
+  }
+}
+
+.map-page__tools {
   border-radius: var(--pf-t--global--border--radius--small);
+  background: var(--pf-t--global--background--color--primary--default);
+  box-shadow: var(--pf-t--global--box-shadow--md);
+}
+
+// On phones the tools show their icons; their names stay for screen readers
+@media screen and (max-width: 47.99rem) {
+  .map-page__tools .pf-v6-c-toggle-group__text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+.map-page__hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pf-t--global--spacer--sm);
+  max-width: 100%;
+  padding: var(--pf-t--global--spacer--sm) var(--pf-t--global--spacer--md);
+  border-radius: var(--pf-t--global--border--radius--medium);
+  background: var(--pf-t--global--background--color--primary--default);
+  box-shadow: var(--pf-t--global--box-shadow--md);
+}
+
+.map-page__hint-text {
+  flex: 1 1 12rem;
+  font-weight: var(--pf-t--global--font--weight--body--bold);
+}
+
+// Chosen through its button
+.map-page__file {
+  display: none;
+}
+
+// The collected changes, above the panel's content
+.map-page__changes-bar {
+  padding: var(--pf-t--global--spacer--md) var(--pf-t--global--spacer--lg) 0;
+}
+
+.map-page__changes {
+  display: grid;
+  gap: var(--pf-t--global--spacer--xs);
+  margin: 0;
+  padding-inline-start: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--pf-t--global--spacer--sm);
+  }
+}
+
+.map-page__note {
+  color: var(--pf-t--global--text--color--subtle);
+  font-size: var(--pf-t--global--font--size--sm);
+}
+
+.map-page__error {
+  color: var(--pf-t--global--text--color--status--danger--default);
+}
+
+.map-page__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pf-t--global--spacer--sm);
+  margin-block-start: var(--pf-t--global--spacer--sm);
+}
+
+.map-page__typed {
+  display: flex;
+  gap: var(--pf-t--global--spacer--sm);
+  margin-block-start: var(--pf-t--global--spacer--sm);
+
+  > :first-child {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.map-page__fibers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--pf-t--global--spacer--md);
+}
+
+.map-page__steps {
+  padding-inline-start: var(--pf-t--global--spacer--lg);
+}
+
+.map-page__path {
+  margin: 0;
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+.map-page__segment {
+  display: block;
+  padding-inline-start: var(--pf-t--global--spacer--md);
+  color: var(--pf-t--global--text--color--subtle);
+  font-size: var(--pf-t--global--font--size--sm);
+}
+
+.map-page__file-import,
+.map-page__deleted {
+  display: grid;
+  gap: var(--pf-t--global--spacer--sm);
+  margin-block: var(--pf-t--global--spacer--md);
+  padding: var(--pf-t--global--spacer--md);
+  border: var(--pf-t--global--border--width--regular) solid var(--pf-t--global--border--color--default);
+  border-radius: var(--pf-t--global--border--radius--small);
+}
+
+// On the map: what isn't saved yet in the warning colour, a selected cable's other ducts faded,
+// the ducts its path can take dashed in the success colour (Leaflet sets colours as SVG
+// attributes, which can't take tokens; CSS wins over them)
+.map-view__duct.map-view__duct--changed {
+  stroke: var(--pf-t--global--color--status--warning--default);
+  stroke-opacity: 1;
+}
+
+.map-view__duct.map-view__duct--faded {
+  stroke-opacity: 0.3;
+}
+
+.map-view__duct.map-view__duct--candidate {
+  stroke: var(--pf-t--global--color--status--success--default);
+  stroke-dasharray: 8 6;
+  stroke-opacity: 1;
+}
+
+// A duct being drawn, and the lines following what is dragged
+.map-view__duct.map-view__duct--drawing,
+.map-view__duct.map-view__duct--moving {
+  stroke: var(--pf-t--global--color--status--warning--default);
+  stroke-dasharray: 10 6;
+  stroke-opacity: 1;
+}
+
+.map-view__schacht-changed {
+  stroke: var(--pf-t--global--color--status--warning--default);
+  stroke-width: 3;
+  fill: none;
+}
+
+// The selected Schacht without type, to drag (geo::map::schacht_marker_with)
+.map-view__schacht-handle {
+  box-sizing: border-box;
+  border: 3px solid var(--pf-t--global--color--brand--default);
+  border-radius: 50%;
+  background: var(--pf-t--global--background--color--primary--default);
+  cursor: grab;
+}
+
+// A point of the selected duct's course, and the middle of a segment to pull a point out of
+.map-page__vertex {
+  box-sizing: border-box;
+  border: 3px solid var(--pf-t--global--color--brand--default);
+  border-radius: var(--pf-t--global--border--radius--tiny);
+  background: var(--pf-t--global--background--color--primary--default);
+  cursor: grab;
+}
+
+.map-page__vertex--chosen {
+  background: var(--pf-t--global--color--brand--default);
+}
+
+.map-page__midpoint {
+  box-sizing: border-box;
+  border: 2px solid var(--pf-t--global--color--brand--default);
+  border-radius: 50%;
+  background: var(--pf-t--global--background--color--primary--default);
+  opacity: 0.75;
+  cursor: copy;
+}
+
+// A point of a duct being drawn
+.map-page__point {
+  box-sizing: border-box;
+  border: 2px solid var(--pf-t--global--color--status--warning--default);
+  border-radius: 50%;
+  background: var(--pf-t--global--background--color--primary--default);
+}
+
+// "+" and "−" on the ducts a cable's path can take or drop, "A" and "Z" at its ends
+.map-page__badge {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--pf-t--global--background--color--primary--default);
+  border-radius: 50%;
+  color: var(--pf-t--global--text--color--on-brand--default);
+  font-weight: var(--pf-t--global--font--weight--body--bold);
+  line-height: 1;
+  box-shadow: var(--pf-t--global--box-shadow--sm);
+}
+
+.map-page__badge--add {
+  background: var(--pf-t--global--color--status--success--default);
+  cursor: pointer;
+}
+
+.map-page__badge--remove {
+  background: var(--pf-t--global--color--status--danger--default);
+  cursor: pointer;
+}
+
+.map-page__badge--end {
+  background: var(--pf-t--global--color--brand--default);
+  // Beside the Schacht's icon, not on it (`translate`, as Leaflet places it by `transform`)
+  translate: -1.1rem -1.1rem;
+}
+
+// The selected duct below its line, and the selected Schacht (geo::map::selection_ring) in the
+// brand colour; the warning colour is for what isn't stored yet
+.map-view__duct-selection {
+  stroke: var(--pf-t--global--color--brand--default);
+  stroke-width: 12;
+  stroke-opacity: 0.45;
+  stroke-linecap: round;
+  fill: none;
+}
+
+// The selected Schacht (geo::map::selection_ring)
+.map-view__schacht-selected {
+  stroke: var(--pf-t--global--color--brand--default);
+  stroke-width: 4;
+  fill: none;
 }
 
 // Leaflet sets the colours as SVG attributes, which can't take tokens; CSS wins over them
@@ -825,29 +1166,6 @@ body {
   fill: none;
 }
 
-// The selected duct's card, above the map (Leaflet's panes and controls go up to z-index 1000;
-// .map-view keeps them all below the rest of the page)
-.map-view__details {
-  position: absolute;
-  z-index: 1001;
-  inset-block-end: var(--pf-t--global--spacer--md);
-  inset-inline-start: var(--pf-t--global--spacer--md);
-  width: min(24rem, calc(100% - 2 * var(--pf-t--global--spacer--md)));
-  max-height: calc(100% - 2 * var(--pf-t--global--spacer--md));
-  overflow: auto;
-  box-shadow: var(--pf-t--global--box-shadow--md);
-  border-radius: var(--pf-t--global--border--radius--medium);
-
-  &:empty {
-    display: none;
-  }
-}
-
-.map-view__cables {
-  margin: 0;
-  padding-inline-start: 0;
-  list-style: none;
-}
 
 // A page's content and a map side by side, stacked on phones (pages/cabinet/properties.rs,
 // pages/duct/show.rs)
@@ -994,93 +1312,17 @@ body {
 }
 
 .map-layout__map {
-  // Keeps Leaflet's z-indexes inside the map, see .map-view
+  // Keeps Leaflet's z-indexes inside the map, see .map-page
   isolation: isolate;
   height: 60vh;
   min-height: 20rem;
   border-radius: var(--pf-t--global--border--radius--small);
 }
 
-.schacht-properties__coordinates {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--pf-t--global--spacer--md);
-}
-
-.schacht-properties__hint {
-  color: var(--pf-t--global--text--color--subtle);
-}
-
-// Leaflet divIcon for the Schacht's position (geo::map::div_icon); the warning colour (also used
-// for a selected duct, .map-view__duct--selected) sets it apart from the other Schächte drawn
-// for context (pages/cabinet/properties.rs draw_base)
-.schacht-properties__marker {
-  box-sizing: border-box;
-  border: 4px solid var(--pf-t--global--color--status--warning--default);
-  border-radius: 50%;
-  background: var(--pf-t--global--background--color--primary--default);
-  box-shadow: var(--pf-t--global--box-shadow--sm);
-  cursor: grab;
-}
-
 .duct-page__cables {
   margin: 0;
   padding-inline-start: 0;
   list-style: none;
-}
-
-// pages/duct/properties.rs
-.map-view__duct--preview {
-  stroke: var(--pf-t--global--color--status--warning--default);
-  stroke-dasharray: 10 6;
-  stroke-width: 5;
-  stroke-opacity: 1;
-}
-
-// Chosen through its button
-.duct-properties__file {
-  display: none;
-}
-
-.duct-properties__hint {
-  color: var(--pf-t--global--text--color--subtle);
-}
-
-.duct-properties__file-choice {
-  display: grid;
-  gap: var(--pf-t--global--spacer--md);
-  margin-block-start: var(--pf-t--global--spacer--md);
-  padding: var(--pf-t--global--spacer--md);
-  border: var(--pf-t--global--border--width--regular) solid var(--pf-t--global--border--color--default);
-  border-radius: var(--pf-t--global--border--radius--small);
-}
-
-.duct-properties__notes {
-  margin: 0;
-  padding-inline-start: var(--pf-t--global--spacer--lg);
-}
-
-// pages/cable/edit.rs
-.cable-edit__hint {
-  color: var(--pf-t--global--text--color--subtle);
-}
-
-// The cable's path while editing, over the other ducts (components/cable_map.rs)
-.map-view__duct--cable {
-  stroke: var(--pf-t--global--color--status--danger--default);
-  stroke-width: 7;
-  stroke-opacity: 1;
-}
-
-// What a click on a duct does, shown on hover
-.map-view__duct-hit--add:hover {
-  stroke: var(--pf-t--global--color--status--success--default);
-  stroke-opacity: 0.5;
-}
-
-.map-view__duct-hit--remove:hover {
-  stroke: var(--pf-t--global--color--status--danger--default);
-  stroke-opacity: 0.35;
 }
 
 // Owners (pages/owner/list.rs): a value that just repeats another one
@@ -1122,13 +1364,6 @@ body {
 
 .cabinet-type__hint {
   color: var(--pf-t--global--text--color--subtle);
-}
-
-// What the Leitungskataster takes from a duct (pages/duct/properties.rs)
-.duct-properties__delivery {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  gap: var(--pf-t--global--spacer--md);
 }
 
 // The delivery to the Leitungskataster (pages/lkmap.rs)
@@ -1181,7 +1416,7 @@ body {
 }
 
 .lkmap__map {
-  // Keeps Leaflet's z-indexes inside the map, see .map-view
+  // Keeps Leaflet's z-indexes inside the map, see .map-page
   isolation: isolate;
   height: 60vh;
   min-height: 20rem;

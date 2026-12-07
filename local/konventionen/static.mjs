@@ -65,7 +65,8 @@ const FORBIDDEN_LABELS = [
 const TOAST_TITLE = /konnte(n)? nicht (gespeichert|angelegt|gelöscht|geladen|angestossen|geändert|abgeschlossen|aktiviert) werden/;
 
 // Erfolgs-Toast: "Schacht gespeichert", "In Netbox aktiviert", "Sync angestossen", "Standard-Eigentümer gesetzt"
-const SUCCESS_TITLE = /^[\p{L}\d -]+ (gespeichert|angelegt|gelöscht|geändert|angestossen|abgeschlossen|aktiviert|umbenannt|gesetzt|geliefert|zurückgenommen|bestätigt)$/u;
+// `{}`: a count, e.g. „{} gespeichert“ ("3 Änderungen")
+const SUCCESS_TITLE = /^[\p{L}\d {}-]+ (gespeichert|angelegt|gelöscht|geändert|angestossen|abgeschlossen|aktiviert|umbenannt|gesetzt|geliefert|zurückgenommen|bestätigt)$/u;
 
 // PatternFly blocks patternfly-yew has a component for (`Panel`, `Label`, `List`, ...); the
 // elements (`__`) come with their block

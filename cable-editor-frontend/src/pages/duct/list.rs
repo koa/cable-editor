@@ -11,14 +11,13 @@ use crate::{
         current_user::Role,
         list_ducts::{DuctListEntry, fetch_duct_list},
     },
-    pages::router::PlanView,
+    pages::router::{MapSelection, PlanView},
     util::{get_credentials, get_role},
 };
 use patternfly_yew::prelude::{
     Cell, CellContext, Order, TableColumn, TableEntryRenderer, TableHeader, TableHeaderSortBy,
 };
 use std::{cmp::Ordering, rc::Rc};
-use uuid::Uuid;
 use yew::{
     Component, Context, Html, html, html::IntoPropValue, html_nested, platform::spawn_local,
 };
@@ -154,7 +153,7 @@ impl ListOfDucts {
                 if get_role(ctx.link()) >= Role::Planner {
                     // Not stretched to the width of the page's content
                     <div>
-                        <PlanLink to={PlanView::NewDuct { id: Uuid::new_v4() }} class="pf-v6-c-button pf-m-primary">
+                        <PlanLink to={PlanView::Map { selection: MapSelection::NewDuct }} class="pf-v6-c-button pf-m-primary">
                             {"Neue Trasse"}
                         </PlanLink>
                     </div>

@@ -1,6 +1,7 @@
 # Konzept: Schächte, Trassen und Kabel auf der Karte bearbeiten
 
-Stand: 06.12.2026 – Entwurf, nicht umgesetzt.
+Stand: 07.12.2026 – umgesetzt (`pages/map/`, `saveMapChanges`); Abweichungen vom Entwurf unter
+„Umgesetzt“.
 
 ## Ziel
 
@@ -185,9 +186,10 @@ keine eigene Geometrie, darum wird es nicht gezeichnet, sondern eingezogen.
 - Die Schacht-Übersicht zeigt ihre Eigenschaften nur noch (auch im Feld wird auf der Karte
   bearbeitet) und bekommt „Auf der Karte bearbeiten“; ihre kleine Karte zeigt nur noch.
 - `DuctView::Properties` entfällt; `DuctView::Show` bekommt „Auf der Karte bearbeiten“.
-- Ein Link auf die Karte kann ein Objekt auswählen (`/plan/0/map?schacht=12`, `?trasse=7`,
-  `?kabel=15`), damit „Auf der Karte bearbeiten“ und zurück funktionieren und eine Auswahl
-  verlinkbar ist.
+- Ein Link auf die Karte kann ein Objekt auswählen; die Auswahl steht im Pfad
+  (`PlanView::Map { selection }`: `/plan/0/map/schacht/12`, `/plan/0/map/duct/7`, später
+  `/plan/0/map/cable/15`), damit „Auf der Karte bearbeiten“ und zurück funktionieren und eine
+  Auswahl verlinkbar ist.
 - Unverändert: Panel-Editoren, Verbindungen, Loop-Editor und „Fasern auflegen“ (sie arbeiten mit
   Ports, nicht mit Geometrie), Arbeitsauftrag, Eigentümer, Schachttypen, Datenprüfung,
   Leitungskataster, Netbox.
@@ -250,14 +252,32 @@ Eigener Code bleibt:
   (nur Titel und Knöpfe) ist eine eigene Klasse mit `max-height`; der Griff ist ein `Button`,
   Antippen klappt auf und zu (kein Ziehen).
 
-## Umsetzung (Vorschlag)
+## Umgesetzt
 
-1. Auswahl und Panel auf der Karte (lesend), Link mit Auswahl; die Card entfällt.
-2. Schacht bearbeiten, verschieben, setzen, „Ohne Position“; „Neuer Schacht“ leitet dorthin.
-3. Trasse auswählen und Eigenschaften; Verlauf mit Griffen.
-4. Trasse ziehen (inkl. neuer Schacht am Ende); „Neue Trasse“ leitet dorthin.
-   (Schritte 2 bis 4 sammeln ihre Änderungen von Anfang an; `saveMapChanges` mit Schritt 2.)
-5. Kabel auswählen (aus den Panels, Suche, Link mit Auswahl), Panel, Weg bearbeiten, *Kabel
-   einziehen*; `CableLink` und „Neues Kabel“ leiten dorthin.
-6. Alte Seiten entfernen (neuer Schacht, neue Trasse, Trasse bearbeiten, Kabel-Seite),
-   `local/konventionen` (Routen in `pages.mjs`), CLAUDE.md.
+In einem Schritt, statt der geplanten sechs. Wo die Umsetzung vom Entwurf oben abweicht:
+
+- **Löschen** fragt nicht nach (`confirm_delete`), sondern ist eine gesammelte Änderung wie jede
+  andere: das Objekt ist „wird gelöscht“ markiert, „Nicht löschen“ oder „Rückgängig“ nimmt es
+  zurück, erst „Speichern“ löscht (Admins; `saveMapChanges` verweigert Planern das Löschen).
+  Was sich nicht löschen lässt (Schacht mit Trassen, Trasse mit Kabeln), sagt das Panel gleich.
+- **Das Panel warnt nicht vorher**, wenn ein Kabel an Ports aufgelegt ist: dafür bräuchte jede
+  Karte die Belegungen aller Kabel. Es weist darauf hin, dass das Speichern die Belegungen prüft;
+  verweigert der Server (`PortUsagesBroken`), wählt die Karte das Kabel und der Toast nennt die
+  Belegungen.
+- **Ring:** schliesst eine Trasse an beide Enden eines Kabelwegs an, nimmt ein Klick das Ende,
+  das näher beim Klick liegt (statt eines Menüs).
+- **Verlauf aus Datei** geht nur zwischen gespeicherten, nicht verschobenen Schächten, weil das
+  Backend die Linie an deren gespeicherte Positionen anpasst (`checkDuctLine`).
+- **Ein einzelner Knickpunkt** wird als Linie aus zwei gleichen Punkten gespeichert (eine Linie
+  braucht zwei); die Ansicht `trassen_mit_endpunkten` lässt den wiederholten Punkt weg (Migration
+  `trasse-ein-knickpunkt`). Vorher behielt das Backend in diesem Fall die Enden der Datei.
+- **Die Schacht-Übersicht** hat keine kleine Karte mehr; sie zeigt die Eigenschaften und führt
+  mit „Auf der Karte bearbeiten“ (Leser: „Auf der Karte zeigen“) zur Karte.
+- **Die Hinweiszeile** ist eine eigene Leiste mit `Button`s statt eines `Alert`.
+- Ein neues Objekt steht nicht im Pfad (es hat noch keine Id); nach dem Speichern wählt die Karte
+  es unter seiner Id und der Pfad nennt es.
+
+Geprüft: `local/realdb/check.mjs` (neue Objekte, die aufeinander verweisen; alles oder nichts;
+die Weigerung mit ihrem Objekt; ein Kabelweg, der Belegungen bricht; verschobener Schacht nimmt
+die Trasse mit; Löschen in der Reihenfolge), `local/konventionen` (Routen, Speichern mit Toast,
+Fehler als Toast, Warnung beim Verlassen).
