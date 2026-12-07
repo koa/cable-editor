@@ -10,9 +10,9 @@ use crate::{
 use gloo_timers::callback::Timeout;
 use js_sys::{Array, Function, Object, Reflect};
 use leaflet::{
-    CircleMarker, CircleOptions, DragEvents, Icon, LatLng, LatLngBounds, Layer, Map, MapOptions,
-    Marker, MarkerOptions, MouseEvent, MouseEvents, Polyline, PolylineOptions, TileLayer,
-    TileLayerOptions, Tooltip, TooltipOptions,
+    CircleMarker, CircleOptions, DragEvents, Icon, LatLng, LatLngBounds, Layer, LayerGroup, Map,
+    MapOptions, Marker, MarkerOptions, MouseEvent, MouseEvents, Polyline, PolylineOptions,
+    TileLayer, TileLayerOptions, TileLayerWms, TileLayerWmsOptions, Tooltip, TooltipOptions,
 };
 use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
@@ -177,12 +177,22 @@ fn create_map(container: &HtmlElement, touch: bool) -> Result<(Map, BackgroundCh
 
 const BACKGROUND_MAP: &str = "Karte";
 const BACKGROUND_AERIAL: &str = "Luftbild";
+const BACKGROUND_SURVEY: &str = "Amtliche Vermessung";
+/// The official survey in colour, aggregated from the cantons by geodienste.ch
+const SURVEY_WMS: &str = "https://geodienste.ch/db/avc_0/deu";
+/// Further out the survey shows only its forests, over the national map below it
+const SURVEY_MIN_ZOOM: f64 = 17.0;
+/// The survey is drawn for every scale, so it stays sharp further in than swisstopo's tiles
+/// (about 2.5 cm a pixel)
+const SURVEY_MAX_ZOOM: f64 = 22.0;
+/// swisstopo's maps, enlarged beyond their tiles
+const SWISSTOPO_MAX_ZOOM: f64 = 20.0;
 /// Where the chosen background is kept, so the next map starts with it
 const BACKGROUND_KEY: &str = "map-background";
 
-fn swisstopo_layer(layer: &str, extension: &str, max_native_zoom: f64) -> TileLayer {
+fn swisstopo_layer(layer: &str, extension: &str, max_native_zoom: f64, max_zoom: f64) -> TileLayer {
     let options = TileLayerOptions::default();
-    options.set_max_zoom(20.0);
+    options.set_max_zoom(max_zoom);
     options.set_max_native_zoom(max_native_zoom);
     options.set_attribution("© swisstopo".to_string());
     TileLayer::new_options(
@@ -193,24 +203,57 @@ fn swisstopo_layer(layer: &str, extension: &str, max_native_zoom: f64) -> TileLa
     )
 }
 
+/// The official survey in colour from `SURVEY_MIN_ZOOM` on, the national map below it (and
+/// while the survey loads). The WMS is asked for tiles of 1024 pixels: it draws lines beyond a
+/// tile, so they meet at its borders, but leaves out labels crossing them, which large tiles
+/// make rare.
+fn survey_layer() -> LayerGroup {
+    let options = TileLayerWmsOptions::default();
+    options.set_layers("daten".to_string());
+    options.set_format("image/png".to_string());
+    options.set_version("1.3.0".to_string());
+    options.set_tile_size(1024.0);
+    options.set_zoom_offset(-2.0);
+    options.set_min_zoom(SURVEY_MIN_ZOOM);
+    options.set_max_zoom(SURVEY_MAX_ZOOM);
+    options.set_attribution("© geodienste.ch".to_string());
+    let survey = TileLayerWms::new_options(SURVEY_WMS, &options);
+    let group = LayerGroup::new();
+    group.add_layer(&swisstopo_layer(
+        "ch.swisstopo.pixelkarte-farbe",
+        "jpeg",
+        18.0,
+        SURVEY_MAX_ZOOM,
+    ));
+    group.add_layer(&survey);
+    group
+}
+
 fn local_storage() -> Option<web_sys::Storage> {
     web_sys::window()?.local_storage().ok().flatten()
 }
 
-/// swisstopo's national map (its tiles end at zoom 18, further in they are enlarged) or the
-/// aerial image (sharp up to zoom 20), chosen with a control on the map and remembered for the
-/// next one. The cadastral map (WMS/WMTS) isn't used: the server draws its lines per tile, so
-/// they are offset or cut at every tile border. Returns the listener storing the choice.
+/// swisstopo's national map (its tiles end at zoom 18, further in they are enlarged), the
+/// aerial image (sharp up to zoom 20) or the official survey (`survey_layer`), chosen with a
+/// control on the map and remembered for the next one. swisstopo's cadastral map
+/// (`ch.kantone.cadastralwebmap-farbe`) isn't used: its lines and labels are cut at every
+/// tile border. Returns the listener storing the choice.
 fn add_background(map: &Map) -> Result<BackgroundChoice, JsValue> {
-    let national_map = swisstopo_layer("ch.swisstopo.pixelkarte-farbe", "jpeg", 18.0);
-    let aerial = swisstopo_layer("ch.swisstopo.swissimage", "jpeg", 20.0);
+    let national_map = swisstopo_layer(
+        "ch.swisstopo.pixelkarte-farbe",
+        "jpeg",
+        18.0,
+        SWISSTOPO_MAX_ZOOM,
+    );
+    let aerial = swisstopo_layer("ch.swisstopo.swissimage", "jpeg", 20.0, SWISSTOPO_MAX_ZOOM);
+    let survey = survey_layer();
     let chosen =
         local_storage().and_then(|storage| storage.get_item(BACKGROUND_KEY).ok().flatten());
-    if chosen.as_deref() == Some(BACKGROUND_AERIAL) {
-        aerial.add_to(map);
-    } else {
-        national_map.add_to(map);
-    }
+    match chosen.as_deref() {
+        Some(BACKGROUND_AERIAL) => aerial.add_to(map),
+        Some(BACKGROUND_SURVEY) => survey.add_to(map),
+        _ => national_map.add_to(map),
+    };
 
     let leaflet = Reflect::get(&js_sys::global(), &JsValue::from_str("L"))?;
     let control = Reflect::get(&leaflet, &JsValue::from_str("control"))?;
@@ -218,6 +261,7 @@ fn add_background(map: &Map) -> Result<BackgroundChoice, JsValue> {
     let backgrounds = Object::new();
     set_option(&backgrounds, BACKGROUND_MAP, national_map.as_ref());
     set_option(&backgrounds, BACKGROUND_AERIAL, aerial.as_ref());
+    set_option(&backgrounds, BACKGROUND_SURVEY, survey.as_ref());
     let layers_control = layers.call1(&control, &backgrounds)?;
     let add_to: Function =
         Reflect::get(&layers_control, &JsValue::from_str("addTo"))?.dyn_into()?;
