@@ -5,7 +5,8 @@ Stand: 27.09.2026.
 - Alle Seiten liegen im Pfad hinter dem Plan (`/plan/<id>/…`), auch solche für Daten, die
   nicht plan-bezogen sind (Stammdaten wie Schächte, Trassen, Eigentümer, Schachttypen): so
   lässt sich jedes Element direkt verlinken. Der Plan ist eher eine globale Einstellung der UI,
-  die beim Wechseln die aktuelle Ansicht behält.
+  die beim Wechseln die aktuelle Ansicht behält. Wer eine Planung ohne Ansicht wählt (in der
+  Liste der Planungen oder im Breadcrumb auf der Übersicht), landet auf ihrer Karte.
 - Jede Art von Element ist ein Bereich im Bereichsmenü des Breadcrumbs („Planung bearbeiten“,
   „Arbeitsauftrag“ (nur bei einer Planung, der Ist-Zustand plant nichts), „Karte“, „Schacht“, „Kabel“, „Trasse“, „Eigentümer“, „Schachttyp“, „Leitungskataster“,
   „Netbox“), nach Zweck gruppiert in Planung, Objekte, Stammdaten und Lieferung; neue Arten

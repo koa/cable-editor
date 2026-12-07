@@ -8,6 +8,7 @@ use crate::{
     error::FrontendError,
     geo::map::{MapHolder, duct_line, fit_points, schacht_marker},
     graphql::authenticated::{
+        cable_summary,
         current_user::Role,
         duct_details::{DuctDetails, fetch_duct_details},
         schacht_types::type_icon,
@@ -192,7 +193,13 @@ fn view_details(duct: &DuctDetails) -> Html {
                 {for duct.cables.iter().map(|cable| html! {
                     <li>
                         <CableLink id={cable.id} text={cable.name.clone()}/>
-                        {format!(" ({} × {} Fasern)", cable.bundle_count, cable.fiber_count)}
+                        {format!(" ({})", cable_summary(
+                            cable.bundle_count,
+                            cable.fiber_count,
+                            cable.path.as_ref().map(|path| {
+                                (path.near_schacht.name.as_str(), path.far_schacht.name.as_str())
+                            }),
+                        ))}
                     </li>
                 })}
             </ul>

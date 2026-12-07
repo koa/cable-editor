@@ -66,12 +66,12 @@ pub struct PlanNameLinkProps {
     pub text: AttrValue,
 }
 
-/// Link to a plan, wherever a page names one: to its Schächte, where its list leads to as well.
+/// Link to a plan, wherever a page names one: to its map, where its list leads to as well.
 #[function_component]
 pub fn PlanNameLink(props: &PlanNameLinkProps) -> Html {
     let to = AppRoute::Plan {
         plan_id: props.id,
-        view: PlanView::ListOfCabinets,
+        view: PlanView::map(),
     };
     html!(<Link<AppRoute> {to}>{props.text.clone()}</Link<AppRoute>>)
 }

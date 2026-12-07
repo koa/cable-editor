@@ -69,11 +69,7 @@ impl Component for ListPlan {
                 .and_then(|pid| plans.iter().find(|plan| plan.id == pid))
                 .map(|plan| Cow::Owned(format!("Planung: {}", plan.name)))
                 .unwrap_or(Cow::Borrowed("Planung: - "));
-            let view = ctx
-                .props()
-                .view
-                .as_ref()
-                .unwrap_or(&PlanView::ListOfCabinets);
+            let view = ctx.props().view.clone().unwrap_or_else(PlanView::map);
             let entries = Some(MenuEntry {
                 selected: false,
                 text: Box::from("Übersicht"),

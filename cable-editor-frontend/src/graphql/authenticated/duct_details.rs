@@ -1,4 +1,4 @@
-use crate::graphql::authenticated::CableSize;
+use crate::graphql::authenticated::SchachtRef;
 use crate::graphql::authenticated::map::MapSchacht;
 use crate::{
     error::FrontendError,
@@ -32,13 +32,31 @@ pub struct DuctDetails {
     pub line: Option<Vec<GeoPoint>>,
     pub schacht_a: MapSchacht,
     pub schacht_z: MapSchacht,
-    pub cables: Vec<CableSize>,
+    pub cables: Vec<DuctCable>,
     pub owner: DuctOwner,
     /// Delivered to the Leitungskataster
     pub leitungskataster: bool,
     pub lagebestimmung: Genauigkeit,
     pub width_mm: Option<i32>,
     pub changed_at: DateTime,
+}
+
+/// A cable in the duct, with the Schächte it runs between
+#[derive(cynic::QueryFragment, Debug, Clone, PartialEq)]
+#[cynic(graphql_type = "Cable")]
+pub struct DuctCable {
+    pub id: i32,
+    pub name: String,
+    pub bundle_count: i32,
+    pub fiber_count: i32,
+    pub path: Option<DuctCablePath>,
+}
+
+#[derive(cynic::QueryFragment, Debug, Clone, PartialEq)]
+#[cynic(graphql_type = "CablePath")]
+pub struct DuctCablePath {
+    pub near_schacht: SchachtRef,
+    pub far_schacht: SchachtRef,
 }
 
 #[derive(cynic::QueryFragment, Debug, Clone, PartialEq)]

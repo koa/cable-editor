@@ -456,7 +456,7 @@ impl Map {
                         if found.is_empty() {
                             <p class="map-page__note">{"Kein Kabel gefunden."}</p>
                         } else {
-                            {self.cable_list(ctx, &found)}
+                            {self.cable_list(ctx, model, &found)}
                         }
                     }
                     if !without_position.is_empty() {
@@ -480,7 +480,7 @@ impl Map {
         }
     }
 
-    fn cable_list(&self, ctx: &Context<Self>, cables: &[&Cable]) -> Html {
+    fn cable_list(&self, ctx: &Context<Self>, model: &Model, cables: &[&Cable]) -> Html {
         let link = ctx.link();
         if cables.is_empty() {
             return html!(<span>{"keine"}</span>);
@@ -495,7 +495,7 @@ impl Map {
                                 onclick={link.callback(move |_| Msg::Select(Selected::Cable(key)))}>
                                 {Model::cable_title(cable)}
                             </Button>
-                            {format!(" ({} Fasern)", cable.bundles * cable.fibers)}
+                            {format!(" ({})", model.cable_summary(cable))}
                         </li>
                     }
                 })}
@@ -595,7 +595,7 @@ impl Map {
         let related = html! {
             <DescriptionList compact=true mode={WithBreakpoints::from(DescriptionListMode::Horizontal)}>
                 <DescriptionGroup term="Trassen">{self.duct_list(ctx, model, &ducts)}</DescriptionGroup>
-                <DescriptionGroup term="Kabel, die hier enden">{self.cable_list(ctx, &cables)}</DescriptionGroup>
+                <DescriptionGroup term="Kabel, die hier enden">{self.cable_list(ctx, model, &cables)}</DescriptionGroup>
                 if let Some(stored) = stored {
                     <DescriptionGroup term="Geändert">{stored.changed_at.local()}</DescriptionGroup>
                 }
@@ -804,7 +804,7 @@ impl Map {
         let related = html! {
             <DescriptionList compact=true mode={WithBreakpoints::from(DescriptionListMode::Horizontal)}>
                 <DescriptionGroup term="Länge">{length}</DescriptionGroup>
-                <DescriptionGroup term="Kabel">{self.cable_list(ctx, &cables)}</DescriptionGroup>
+                <DescriptionGroup term="Kabel">{self.cable_list(ctx, model, &cables)}</DescriptionGroup>
                 if let Some(stored) = stored {
                     <DescriptionGroup term="Geändert">{stored.changed_at.local()}</DescriptionGroup>
                 }

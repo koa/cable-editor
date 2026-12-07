@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use crate::graphql::authenticated::{
-    Genauigkeit, GeoPoint, IdOrNew, Lv95Point,
+    Genauigkeit, GeoPoint, IdOrNew, Lv95Point, cable_summary,
     list_ducts::duct_title,
     map_editor::{
         CoordinateInput, CoordinateSystem, LineInput, MapCableChange, MapCableStructure,
@@ -282,6 +282,20 @@ impl Model {
         } else {
             cable.name.trim().to_string()
         }
+    }
+
+    /// Fibers and the Schächte the cable runs between, behind its name in lists.
+    pub fn cable_summary(&self, cable: &Cable) -> String {
+        let sequence = self.sequence(cable);
+        let ends = match (sequence.first(), sequence.last()) {
+            (Some(a), Some(z)) if a != z => Some((self.schacht_name(*a), self.schacht_name(*z))),
+            _ => None,
+        };
+        cable_summary(
+            cable.bundles,
+            cable.fibers,
+            ends.as_ref().map(|(a, z)| (a.as_str(), z.as_str())),
+        )
     }
 
     /// The ducts ending at the Schacht.
@@ -850,6 +864,18 @@ mod tests {
     fn path(model: &Model) -> (Option<IdOrNew>, Vec<IdOrNew>) {
         let cable = model.cable(id(21)).expect("the cable");
         (cable.from, cable.path.clone())
+    }
+
+    #[test]
+    fn a_cable_is_summed_up_with_its_ends() {
+        let mut model = model();
+        let summary = |model: &Model| model.cable_summary(model.cable(id(21)).expect("the cable"));
+        assert_eq!(summary(&model), format!("1x12, S{} - S{}", id(2), id(4)));
+        if let Some(cable) = model.cable_mut(id(21)) {
+            cable.from = None;
+            cable.path.clear();
+        }
+        assert_eq!(summary(&model), "1x12");
     }
 
     #[test]
