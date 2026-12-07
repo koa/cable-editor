@@ -24,12 +24,14 @@ const NEW_ID = '00000000-0000-4000-8000-000000000001';
 const ROUTES = [
   { v: ['AppRoute::ListOfPlans'], path: '/listofplans' },
   { v: ['AppRoute::Plan', 'PlanView::Edit'], path: '/plan/1/edit' },
-  { v: ['PlanView::WorkOrder'], path: '/plan/1/workorder' },
+  // The page's state in the query (a Schacht, the part of the map, background and search)
+  { v: ['PlanView::WorkOrder'], path: '/plan/1/workorder?schacht=1' },
   { v: ['PlanView::ListOfCabinets'], path: '/plan/0/listofcabinets' },
   { v: ['PlanView::Cabinet', 'CabinetView::Overview'], path: '/plan/0/cabinet/1/overview' },
   { v: ['CabinetView::Edit'], path: '/plan/0/cabinet/1/edit', needs: 'PLANNER' },
   { v: ['PlanView::ListOfCables'], path: '/plan/0/listofcables' },
   { v: ['PlanView::Map', 'MapSelection::Nothing'], path: '/plan/0/map' },
+  { v: [], path: '/plan/0/map?ansicht=19/47.41988/8.88618&hintergrund=av&suche=K-100' },
   { v: ['MapSelection::Schacht'], path: '/plan/0/map/schacht/1' },
   { v: ['MapSelection::Duct'], path: '/plan/0/map/duct/711' },
   { v: ['MapSelection::Cable'], path: '/plan/0/map/cable/11' },

@@ -34,7 +34,7 @@ use yew::{
 };
 use yew_nested_router::{Router, Switch};
 use yew_oauth2::{
-    agent::OAuth2Operations,
+    agent::{LoginOptions, OAuth2Operations},
     components::context::Agent,
     context::OAuth2Context,
     openid::{Client, OAuth2},
@@ -108,8 +108,9 @@ pub struct MainOAuth2Props {
 pub fn main_oauth2(props: &MainOAuth2Props) -> Html {
     let oauth2_config = &props.config;
     let scopes = oauth2_config.scopes.clone();
+    let login_options = login_options();
     html! {
-     <OAuth2 config={oauth2_config.clone()} {scopes}>
+     <OAuth2 config={oauth2_config.clone()} {scopes} {login_options}>
         // Above BackdropViewer, so dialogs can follow the printer status
         <BradyProvider>
             <BackdropViewer>
@@ -130,6 +131,29 @@ pub fn main_oauth2(props: &MainOAuth2Props) -> Html {
         </BradyProvider>
       </OAuth2>
     }
+}
+
+/// The provider sends the user back to the app's root; the agent then hands over the address
+/// the login started at, which is restored without a reload. Sent back to that address itself,
+/// the agent would remove its whole query with the login's `code` and `state`, and with it the
+/// state of the page a link shows (the part of the map, see `pages/router.rs` `MapState`).
+fn login_options() -> Option<LoginOptions> {
+    let origin = web_sys::window()?.location().origin().ok()?;
+    let root = reqwest::Url::parse(&origin).ok()?;
+    let restore = Callback::from(|url: String| {
+        // The router isn't there yet (it is below `Authenticated`) and reads the address when it
+        // starts. Not through the router's `History`: that would add its `popstate` listener
+        // before `UnsavedGuard`'s, which then couldn't hold back the browser's back any more.
+        let null = wasm_bindgen::JsValue::NULL;
+        if let Err(error) = gloo_utils::history().replace_state_with_url(&null, "", Some(&url)) {
+            log::warn!("Adresse nach dem Login nicht wiederhergestellt: {error:?}");
+        }
+    });
+    Some(
+        LoginOptions::new()
+            .with_redirect_url(root)
+            .with_redirect_callback(restore),
+    )
 }
 
 /// Starts the login when there is no session. A failed login (e.g. the provider refused the

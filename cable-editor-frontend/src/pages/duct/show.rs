@@ -96,9 +96,7 @@ impl Component for ShowDuct {
         let loaded = self.duct.loaded();
         let title = object_title("Trasse", loaded.map(DuctDetails::title));
         let content = self.duct.view(|duct| {
-            let edit = PlanView::Map {
-                selection: MapSelection::Duct { id: duct.id },
-            };
+            let edit = PlanView::map_selecting(MapSelection::Duct { id: duct.id });
             html! {
                 <>
                     {view_details(duct)}

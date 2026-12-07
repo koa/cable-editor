@@ -108,6 +108,15 @@ pub fn navigate(scope: &Scope<impl BaseComponent>, plan_id: i32, view: PlanView)
     }
 }
 
+/// Keeps a page's state in its route (the query, e.g. the part of the map shown), so a link
+/// shows the same; replaces the browser's entry instead of adding one, so going back leaves the
+/// page instead of stepping through its states.
+pub fn replace_view(scope: &Scope<impl BaseComponent>, plan_id: i32, view: PlanView) {
+    if let Some((router, _)) = scope.context::<RouterContext<AppRoute>>(Callback::noop()) {
+        router.replace(AppRoute::Plan { plan_id, view });
+    }
+}
+
 /// Whether the viewport is at least PatternFly's md breakpoint (48rem), i.e. not a phone.
 pub fn is_wide_screen() -> bool {
     gloo_utils::window()

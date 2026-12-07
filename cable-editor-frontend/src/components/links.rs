@@ -46,9 +46,7 @@ pub fn PanelLink(props: &ElementLinkProps) -> Html {
 #[function_component]
 pub fn CableLink(props: &ElementLinkProps) -> Html {
     // A cable is its path, edited on the map
-    let to = PlanView::Map {
-        selection: MapSelection::Cable { id: props.id },
-    };
+    let to = PlanView::map_selecting(MapSelection::Cable { id: props.id });
     element_link(to, props)
 }
 

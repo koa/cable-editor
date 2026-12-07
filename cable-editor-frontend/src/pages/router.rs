@@ -12,6 +12,7 @@ use crate::{
         recovery::RetryScope,
         user::{RequireRole, UserMenu},
     },
+    geo::map::{Background, MapView},
     graphql::authenticated::{IdOrNew, current_user::Role, list_plans::BASELINE_PLAN_ID},
     pages::{
         cabinet::{edit::EditCabinetPanels, list::ListOfCabinets, overview::CabinetOverview},
@@ -33,7 +34,7 @@ use std::borrow::Cow;
 use uuid::Uuid;
 use yew::virtual_dom::VNode;
 use yew::{Callback, Html, Properties, function_component, html, use_effect_with};
-use yew_nested_router::prelude::{Target, use_router};
+use yew_nested_router::prelude::{Target, TargetParamSet, use_router};
 
 #[derive(Clone, Debug, PartialEq, Properties)]
 pub struct SwitchProps<T>
@@ -157,11 +158,27 @@ impl PanelView {
     }
 }
 
+/// What the map shows besides its selection, kept in the query so a link shows the same: the
+/// part of the map, its background and the cables searched by name. Missing, the map shows
+/// everything (or the selection), the background chosen last and no search.
+#[derive(Debug, Clone, PartialEq, Eq, Default, TargetParamSet)]
+pub struct MapState {
+    #[target(query = "ansicht")]
+    pub view: Option<MapView>,
+    #[target(query = "hintergrund")]
+    pub background: Option<Background>,
+    #[target(query = "suche")]
+    pub search: Option<Box<str>>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Target)]
 pub enum PlanView {
     Edit,
-    /// What is to be done in the field to implement the plan
-    WorkOrder,
+    /// What is to be done in the field to implement the plan, all of it or of one Schacht
+    WorkOrder {
+        #[target(query = "schacht")]
+        schacht: Option<i32>,
+    },
     ListOfCabinets,
     Cabinet {
         id: i32,
@@ -172,6 +189,8 @@ pub enum PlanView {
     /// Schächte, ducts and cables on the map, edited there (`pages/map/`); the selected one in
     /// the panel beside it
     Map {
+        #[target(params)]
+        state: MapState,
         #[target(nested, default)]
         selection: MapSelection,
     },
@@ -208,7 +227,7 @@ impl PlanView {
         // The area the current page lies in: its entry leads to the area's start page
         let (title, area): (Cow<'static, str>, PlanView) = match self {
             PlanView::Edit => ("Planung bearbeiten".into(), PlanView::Edit),
-            PlanView::WorkOrder => ("Arbeitsauftrag".into(), PlanView::WorkOrder),
+            PlanView::WorkOrder { .. } => ("Arbeitsauftrag".into(), PlanView::work_order()),
             PlanView::Cabinet { .. } | PlanView::ListOfCabinets | PlanView::Panel { .. } => {
                 ("Schacht".into(), PlanView::ListOfCabinets)
             }
@@ -236,7 +255,7 @@ impl PlanView {
         } else {
             &[
                 ("Planung bearbeiten", PlanView::Edit),
-                ("Arbeitsauftrag", PlanView::WorkOrder),
+                ("Arbeitsauftrag", PlanView::work_order()),
                 ("Karte", PlanView::map()),
             ]
         };
@@ -317,7 +336,8 @@ impl AppRoute {
     pub fn content(self) -> Html {
         let breadcrumb = self.breadcrumb();
         let role = self.required_role();
-        let route = self.clone();
+        // The hints ask again on every navigation, not when only a page's state changes
+        let route = self.without_state();
         let content = match self {
             AppRoute::ListOfPlans => html!(<ListOfPlannings/>),
             AppRoute::Plan { plan_id, view } => view.content(plan_id),
@@ -338,6 +358,17 @@ impl AppRoute {
             </RetryScope>
         }
     }
+    /// The page without the state kept in its query (`PlanView::without_state`).
+    pub fn without_state(&self) -> Self {
+        match self {
+            AppRoute::ListOfPlans => AppRoute::ListOfPlans,
+            AppRoute::Plan { plan_id, view } => AppRoute::Plan {
+                plan_id: *plan_id,
+                view: view.without_state(),
+            },
+        }
+    }
+
     /// Role needed for the page: the editors of a Schacht's panels and of a panel need
     /// `Planner`, all other pages can be read by everyone and hide the changes they offer.
     /// Menus leave out the pages the user may not open.
@@ -372,8 +403,33 @@ impl AppRoute {
 impl PlanView {
     /// The map without a selection.
     pub const fn map() -> Self {
+        PlanView::map_selecting(MapSelection::Nothing)
+    }
+
+    /// The map selecting an object or starting a tool, showing it as it would by itself.
+    pub const fn map_selecting(selection: MapSelection) -> Self {
         PlanView::Map {
-            selection: MapSelection::Nothing,
+            state: MapState {
+                view: None,
+                background: None,
+                search: None,
+            },
+            selection,
+        }
+    }
+
+    /// The whole work order.
+    pub const fn work_order() -> Self {
+        PlanView::WorkOrder { schacht: None }
+    }
+
+    /// The page without the state kept in its query, e.g. to tell another page from the same
+    /// page showing something else.
+    pub fn without_state(&self) -> Self {
+        match self {
+            PlanView::Map { selection, .. } => PlanView::map_selecting(*selection),
+            PlanView::WorkOrder { .. } => PlanView::work_order(),
+            view => view.clone(),
         }
     }
 
@@ -386,6 +442,7 @@ impl PlanView {
             }
             | PlanView::Map {
                 selection: MapSelection::NewSchacht | MapSelection::NewDuct | MapSelection::NewCable,
+                ..
             }
             | PlanView::Panel {
                 view: PanelView::Edit | PanelView::Loop | PanelView::Attach,
@@ -401,12 +458,12 @@ impl PlanView {
     fn content(self, plan_id: i32) -> Html {
         match self {
             PlanView::Edit => html!(<EditPlan {plan_id}/>),
-            PlanView::WorkOrder => html!(<WorkOrder {plan_id}/>),
+            PlanView::WorkOrder { schacht } => html!(<WorkOrder {plan_id} {schacht}/>),
             PlanView::ListOfCabinets => html! {<ListOfCabinets {plan_id}/>},
             PlanView::Cabinet { id, view } => view.content(plan_id, id),
             PlanView::ListOfCables => html! {<ListOfCables/>},
             PlanView::Panel { id, view } => view.content(plan_id, id),
-            PlanView::Map { selection } => html!(<Map {plan_id} {selection}/>),
+            PlanView::Map { state, selection } => html!(<Map {plan_id} {selection} {state}/>),
             PlanView::ListOfDucts => html!(<ListOfDucts/>),
             PlanView::ListOfOwners => html!(<ListOfOwners/>),
             PlanView::ListOfCabinetTypes => html!(<ListOfCabinetTypes/>),

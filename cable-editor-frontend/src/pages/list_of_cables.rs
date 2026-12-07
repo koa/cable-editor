@@ -173,7 +173,7 @@ impl ListOfCables {
                 if get_role(ctx.link()) >= Role::Planner {
                     // Not stretched to the width of the page's content
                     <div>
-                        <PlanLink to={PlanView::Map { selection: MapSelection::NewCable }} class="pf-v6-c-button pf-m-primary">
+                        <PlanLink to={PlanView::map_selecting(MapSelection::NewCable)} class="pf-v6-c-button pf-m-primary">
                             {"Neues Kabel"}
                         </PlanLink>
                     </div>

@@ -9,3 +9,7 @@ default-members = ["cable-editor-binary"]
 version = "0.1.0"
 
 
+
+# The router with query parameters as part of a target (also for patternfly-yew, which uses it)
+[patch.crates-io]
+yew-nested-router = { git = "https://github.com/koa/yew-nested-router.git" }

@@ -22,7 +22,8 @@ use crate::{
         work_order::{PortChange, WorkOrderFiber, WorkOrderPlan},
         write_panel_path, write_port_label,
     },
-    util::get_credentials,
+    pages::router::PlanView,
+    util::{get_credentials, replace_view},
 };
 use cable_editor_common::ObjectKind;
 use patternfly_yew::prelude::{
@@ -38,6 +39,8 @@ use yew::{
 #[derive(Properties, PartialEq)]
 pub struct WorkOrderProps {
     pub plan_id: i32,
+    /// The Schacht shown alone, e.g. to print its order, `None` for all; kept in the query
+    pub schacht: Option<i32>,
 }
 
 pub enum Msg {
@@ -49,8 +52,6 @@ pub enum Msg {
 pub struct WorkOrder {
     /// `None` while loading
     plan: Load<WorkOrderPlan>,
-    /// The Schacht shown alone, e.g. to print its order, `None` for all
-    schacht: Option<i32>,
     /// When the shown data was loaded, printed with every Schacht
     loaded_at: Option<js_sys::Date>,
 }
@@ -63,7 +64,6 @@ impl Component for WorkOrder {
         ctx.link().send_message(Msg::Fetch);
         Self {
             plan: Load::Pending,
-            schacht: None,
             loaded_at: None,
         }
     }
@@ -90,8 +90,12 @@ impl Component for WorkOrder {
                 true
             }
             Msg::Filter(schacht) => {
-                self.schacht = schacht;
-                true
+                replace_view(
+                    ctx.link(),
+                    ctx.props().plan_id,
+                    PlanView::WorkOrder { schacht },
+                );
+                false
             }
         }
     }
@@ -99,7 +103,6 @@ impl Component for WorkOrder {
     fn changed(&mut self, ctx: &Context<Self>, old_props: &Self::Properties) -> bool {
         if ctx.props().plan_id != old_props.plan_id {
             self.plan = Load::Pending;
-            self.schacht = None;
             ctx.link().send_message(Msg::Fetch);
         }
         true
@@ -129,19 +132,24 @@ impl WorkOrder {
             };
         }
         let onchange = ctx.link().callback(Msg::Filter);
+        // A Schacht without work (e.g. from a link to another plan's order) shows all of them
+        let schacht = ctx
+            .props()
+            .schacht
+            .filter(|id| orders.iter().any(|order| order.schacht.id == *id));
         let stand = self.loaded_at.as_ref().map(local_time).unwrap_or_default();
         html! {
             <div class="work-order">
                 <div class="work-order__toolbar no-print">
                     <FormGroup label="Schacht">
-                        <Select<i32> value={self.schacht} {onchange} placeholder="Alle Schächte"
+                        <Select<i32> value={schacht} {onchange} placeholder="Alle Schächte"
                             options={orders.iter().map(|order| (order.schacht.id, order.schacht.name.clone())).collect::<Box<[_]>>()}/>
                     </FormGroup>
                     <PrintPageButton/>
                 </div>
                 { for orders
                     .iter()
-                    .filter(|order| self.schacht.is_none_or(|id| id == order.schacht.id))
+                    .filter(|order| schacht.is_none_or(|id| id == order.schacht.id))
                     .map(|order| view_schacht(order, &plan.name, &stand)) }
             </div>
         }

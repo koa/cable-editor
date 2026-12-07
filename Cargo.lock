@@ -6223,8 +6223,7 @@ dependencies = [
 [[package]]
 name = "yew-nested-router"
 version = "0.9.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "14e7ce54011a0d15889a4022503c1f518d9109cd3d2c9b7ffa35fb3e3494135b"
+source = "git+https://github.com/koa/yew-nested-router.git#783f0560159e39f6d5f689e93283731a9bd1da52"
 dependencies = [
  "gloo-events 0.3.0",
  "gloo-utils 0.3.0",
@@ -6232,6 +6231,7 @@ dependencies = [
  "log",
  "serde",
  "serde_json",
+ "url",
  "urlencoding",
  "wasm-bindgen",
  "web-sys",
@@ -6242,8 +6242,7 @@ dependencies = [
 [[package]]
 name = "yew-nested-router-macros"
 version = "0.8.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4d6ffbacf277f5b01f37aab0a7b3588b351d9854bfa5a0ed4b630541a4746e42"
+source = "git+https://github.com/koa/yew-nested-router.git#783f0560159e39f6d5f689e93283731a9bd1da52"
 dependencies = [
  "convert_case 0.6.0",
  "darling 0.20.11",

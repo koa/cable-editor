@@ -7,6 +7,13 @@ Stand: 27.09.2026.
   lässt sich jedes Element direkt verlinken. Der Plan ist eher eine globale Einstellung der UI,
   die beim Wechseln die aktuelle Ansicht behält. Wer eine Planung ohne Ansicht wählt (in der
   Liste der Planungen oder im Breadcrumb auf der Übersicht), landet auf ihrer Karte.
+- Was eine Seite gerade zeigt, steht in der Adresse, damit ein geschickter Link dasselbe zeigt:
+  bei der Karte der Ausschnitt, der Hintergrund und die Kabelsuche
+  (`/plan/0/map/schacht/12?ansicht=19/47.41963/8.88611&hintergrund=av&suche=K-10`), beim
+  Arbeitsauftrag der gewählte Schacht (`?schacht=12`). Diese Angaben ersetzen den Eintrag im
+  Verlauf des Browsers, statt neue anzulegen: „Zurück“ verlässt die Seite oder geht zur
+  vorherigen Auswahl, nicht zum vorherigen Ausschnitt. Fehlt eine Angabe oder ist sie
+  ungültig, zeigt die Seite das Übliche (die Karte alles bzw. die Auswahl).
 - Jede Art von Element ist ein Bereich im Bereichsmenü des Breadcrumbs („Planung bearbeiten“,
   „Arbeitsauftrag“ (nur bei einer Planung, der Ist-Zustand plant nichts), „Karte“, „Schacht“, „Kabel“, „Trasse“, „Eigentümer“, „Schachttyp“, „Leitungskataster“,
   „Netbox“), nach Zweck gruppiert in Planung, Objekte, Stammdaten und Lieferung; neue Arten

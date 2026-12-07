@@ -14,13 +14,11 @@ use leaflet::{
     MapOptions, Marker, MarkerOptions, MouseEvent, MouseEvents, Polyline, PolylineOptions,
     TileLayer, TileLayerOptions, TileLayerWms, TileLayerWmsOptions, Tooltip, TooltipOptions,
 };
-use std::{cell::RefCell, rc::Rc};
+use std::{borrow::Cow, cell::RefCell, rc::Rc};
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 use web_sys::{AddEventListenerOptions, HtmlElement, TouchEvent};
-use yew::NodeRef;
-
-/// Listener remembering the chosen background
-type BackgroundChoice = Closure<dyn Fn(JsValue)>;
+use yew::{Callback, NodeRef};
+use yew_nested_router::prelude::parameter_value::SimpleParameterValue;
 
 /// A component's map: its container, the map once created and the layers drawn for the
 /// component's current state, replaced as a whole. Dropping it removes the map.
@@ -30,8 +28,9 @@ pub struct MapHolder {
     map: Option<Map>,
     layers: Vec<leaflet::Layer>,
     touch: Option<TouchGestures>,
+    backgrounds: Option<Backgrounds>,
     /// Must live as long as the map
-    background_choice: Option<BackgroundChoice>,
+    listeners: Vec<Closure<dyn Fn(JsValue)>>,
 }
 
 impl MapHolder {
@@ -55,10 +54,9 @@ impl MapHolder {
 
     fn create_with(&mut self, touch: bool) -> Result<(), FrontendError> {
         if let Some(container) = self.container.cast::<HtmlElement>() {
-            let (map, background_choice) =
-                create_map(&container, touch).map_err(FrontendError::Map)?;
+            let (map, backgrounds) = create_map(&container, touch).map_err(FrontendError::Map)?;
             self.map = Some(map);
-            self.background_choice = Some(background_choice);
+            self.backgrounds = Some(backgrounds);
             if touch {
                 self.touch = Some(TouchGestures::new(container).map_err(FrontendError::Map)?);
             }
@@ -68,6 +66,50 @@ impl MapHolder {
 
     pub fn map(&self) -> Option<&Map> {
         self.map.as_ref()
+    }
+
+    /// The part of the map shown, once created.
+    pub fn view(&self) -> Option<MapView> {
+        self.map.as_ref().map(MapView::of)
+    }
+
+    pub fn set_view(&self, view: MapView) {
+        if let Some(map) = &self.map
+            && MapView::of(map) != view
+        {
+            map.set_view(&view.center(), f64::from(view.zoom));
+        }
+    }
+
+    /// The background shown, once created.
+    pub fn background(&self) -> Option<Background> {
+        let (map, backgrounds) = (self.map.as_ref()?, self.backgrounds.as_ref()?);
+        backgrounds.shown(map)
+    }
+
+    /// Shows the background instead of the one before; the control follows.
+    pub fn set_background(&self, background: Background) {
+        if let (Some(map), Some(backgrounds)) = (&self.map, &self.backgrounds) {
+            backgrounds.show(map, background);
+        }
+    }
+
+    /// Calls `changed` after the map moved or its background was chosen, so the page can keep
+    /// them (`view`, `background`) in its route.
+    pub fn on_change(&mut self, changed: Callback<()>) -> Result<(), FrontendError> {
+        let Some(map) = &self.map else {
+            return Ok(());
+        };
+        let listener = Closure::<dyn Fn(JsValue)>::new(move |_| changed.emit(()));
+        let on: Function = Reflect::get(map.as_ref(), &JsValue::from_str("on"))
+            .and_then(|on| on.dyn_into())
+            .map_err(FrontendError::Map)?;
+        for event in ["moveend", "baselayerchange"] {
+            on.call2(map.as_ref(), &JsValue::from_str(event), listener.as_ref())
+                .map_err(FrontendError::Map)?;
+        }
+        self.listeners.push(listener);
+        Ok(())
     }
 
     /// Removes the layers drawn before and draws these instead (none: just removes).
@@ -164,20 +206,151 @@ const SWITZERLAND: (f64, f64) = (46.8, 8.23);
 
 /// A map on the container with swisstopo's maps as background, showing Switzerland. On a touch
 /// screen one finger doesn't move it (see `TouchGestures`).
-fn create_map(container: &HtmlElement, touch: bool) -> Result<(Map, BackgroundChoice), JsValue> {
+fn create_map(container: &HtmlElement, touch: bool) -> Result<(Map, Backgrounds), JsValue> {
     let options = MapOptions::default();
     if touch {
         options.set_dragging(false);
     }
     let map = Map::new_with_element(container, &options)?;
-    let background_choice = add_background(&map)?;
+    let backgrounds = add_background(&map)?;
     map.set_view(&LatLng::new(SWITZERLAND.0, SWITZERLAND.1), 8.0);
-    Ok((map, background_choice))
+    Ok((map, backgrounds))
 }
 
-const BACKGROUND_MAP: &str = "Karte";
-const BACKGROUND_AERIAL: &str = "Luftbild";
-const BACKGROUND_SURVEY: &str = "Amtliche Vermessung";
+/// The part of a map shown: its centre, in 1e-5 degrees (about a metre), and its zoom. The map
+/// page keeps it in its query like other online maps do (`ansicht=18/47.41988/8.88618`), so a
+/// link shows the same.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MapView {
+    lat: i32,
+    lng: i32,
+    zoom: u8,
+}
+
+/// `MapView`'s units in a degree
+const VIEW_SCALE: f64 = 100_000.0;
+/// No map zooms further in (`SURVEY_MAX_ZOOM`)
+const VIEW_MAX_ZOOM: u8 = 22;
+
+impl MapView {
+    fn new(lat: f64, lng: f64, zoom: f64) -> Option<Self> {
+        let valid = lat.abs() <= 90.0
+            && lng.abs() <= 180.0
+            && (0.0..=f64::from(VIEW_MAX_ZOOM)).contains(&zoom);
+        // Within these bounds the casts can't overflow
+        valid.then(|| Self {
+            lat: (lat * VIEW_SCALE).round() as i32,
+            lng: (lng * VIEW_SCALE).round() as i32,
+            zoom: zoom.round() as u8,
+        })
+    }
+
+    fn of(map: &Map) -> Self {
+        let center = map.get_center();
+        // Leaflet keeps the centre and zoom within these bounds
+        Self::new(center.lat(), center.lng(), map.get_zoom()).unwrap_or(Self {
+            lat: 0,
+            lng: 0,
+            zoom: 0,
+        })
+    }
+
+    fn center(self) -> LatLng {
+        LatLng::new(
+            f64::from(self.lat) / VIEW_SCALE,
+            f64::from(self.lng) / VIEW_SCALE,
+        )
+    }
+}
+
+impl SimpleParameterValue for MapView {
+    fn from_parameter_value(value: &str) -> Option<Self> {
+        let mut parts = value.split('/').map(str::parse::<f64>);
+        let (Some(Ok(zoom)), Some(Ok(lat)), Some(Ok(lng)), None) =
+            (parts.next(), parts.next(), parts.next(), parts.next())
+        else {
+            return None;
+        };
+        Self::new(lat, lng, zoom)
+    }
+
+    fn to_parameter_value(&self) -> Cow<'_, str> {
+        let center = self.center();
+        format!("{}/{:.5}/{:.5}", self.zoom, center.lat(), center.lng()).into()
+    }
+}
+
+/// A map's background, chosen with the control on every map; the map page keeps it in its
+/// query (`hintergrund`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Background {
+    /// swisstopo's national map
+    Map,
+    Aerial,
+    /// The official survey (`survey_layer`)
+    Survey,
+}
+
+impl Background {
+    const ALL: [Background; 3] = [Background::Map, Background::Aerial, Background::Survey];
+
+    /// Its name in the control, also what `localStorage` keeps
+    fn label(self) -> &'static str {
+        match self {
+            Background::Map => "Karte",
+            Background::Aerial => "Luftbild",
+            Background::Survey => "Amtliche Vermessung",
+        }
+    }
+
+    /// Its value in the query
+    fn key(self) -> &'static str {
+        match self {
+            Background::Map => "karte",
+            Background::Aerial => "luftbild",
+            Background::Survey => "av",
+        }
+    }
+}
+
+impl SimpleParameterValue for Background {
+    fn from_parameter_value(value: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|background| background.key() == value)
+    }
+
+    fn to_parameter_value(&self) -> Cow<'_, str> {
+        self.key().into()
+    }
+}
+
+/// A map's backgrounds, one of them shown, and the listener remembering the choice
+struct Backgrounds {
+    layers: [(Background, Layer); 3],
+    /// Must live as long as the map
+    remember: Closure<dyn Fn(JsValue)>,
+}
+
+impl Backgrounds {
+    fn shown(&self, map: &Map) -> Option<Background> {
+        self.layers
+            .iter()
+            .find(|(_, layer)| map.has_layer(layer))
+            .map(|(background, _)| *background)
+    }
+
+    fn show(&self, map: &Map, background: Background) {
+        for (each, layer) in &self.layers {
+            let shown = map.has_layer(layer);
+            if *each == background && !shown {
+                layer.add_to(map);
+            } else if *each != background && shown {
+                layer.remove();
+            }
+        }
+    }
+}
 /// The official survey in colour, aggregated from the cantons by geodienste.ch
 const SURVEY_WMS: &str = "https://geodienste.ch/db/avc_0/deu";
 /// Further out the survey shows only its forests, over the national map below it
@@ -237,8 +410,8 @@ fn local_storage() -> Option<web_sys::Storage> {
 /// aerial image (sharp up to zoom 20) or the official survey (`survey_layer`), chosen with a
 /// control on the map and remembered for the next one. swisstopo's cadastral map
 /// (`ch.kantone.cadastralwebmap-farbe`) isn't used: its lines and labels are cut at every
-/// tile border. Returns the listener storing the choice.
-fn add_background(map: &Map) -> Result<BackgroundChoice, JsValue> {
+/// tile border.
+fn add_background(map: &Map) -> Result<Backgrounds, JsValue> {
     let national_map = swisstopo_layer(
         "ch.swisstopo.pixelkarte-farbe",
         "jpeg",
@@ -246,43 +419,51 @@ fn add_background(map: &Map) -> Result<BackgroundChoice, JsValue> {
         SWISSTOPO_MAX_ZOOM,
     );
     let aerial = swisstopo_layer("ch.swisstopo.swissimage", "jpeg", 20.0, SWISSTOPO_MAX_ZOOM);
-    let survey = survey_layer();
-    let chosen =
-        local_storage().and_then(|storage| storage.get_item(BACKGROUND_KEY).ok().flatten());
-    match chosen.as_deref() {
-        Some(BACKGROUND_AERIAL) => aerial.add_to(map),
-        Some(BACKGROUND_SURVEY) => survey.add_to(map),
-        _ => national_map.add_to(map),
+    let backgrounds = Backgrounds {
+        layers: [
+            (Background::Map, national_map.unchecked_into()),
+            (Background::Aerial, aerial.unchecked_into()),
+            (Background::Survey, survey_layer().unchecked_into()),
+        ],
+        remember: Closure::<dyn Fn(JsValue)>::new(|event: JsValue| {
+            let name = Reflect::get(&event, &JsValue::from_str("name"))
+                .ok()
+                .and_then(|name| name.as_string());
+            if let (Some(name), Some(storage)) = (name, local_storage()) {
+                // Storage may be full or blocked; the choice then only lasts for this map
+                let _ = storage.set_item(BACKGROUND_KEY, &name);
+            }
+        }),
     };
+    let chosen = local_storage()
+        .and_then(|storage| storage.get_item(BACKGROUND_KEY).ok().flatten())
+        .and_then(|label| {
+            Background::ALL
+                .into_iter()
+                .find(|background| background.label() == label)
+        })
+        .unwrap_or(Background::Map);
+    backgrounds.show(map, chosen);
 
     let leaflet = Reflect::get(&js_sys::global(), &JsValue::from_str("L"))?;
     let control = Reflect::get(&leaflet, &JsValue::from_str("control"))?;
     let layers: Function = Reflect::get(&control, &JsValue::from_str("layers"))?.dyn_into()?;
-    let backgrounds = Object::new();
-    set_option(&backgrounds, BACKGROUND_MAP, national_map.as_ref());
-    set_option(&backgrounds, BACKGROUND_AERIAL, aerial.as_ref());
-    set_option(&backgrounds, BACKGROUND_SURVEY, survey.as_ref());
-    let layers_control = layers.call1(&control, &backgrounds)?;
+    let choices = Object::new();
+    for (background, layer) in &backgrounds.layers {
+        set_option(&choices, background.label(), layer.as_ref());
+    }
+    let layers_control = layers.call1(&control, &choices)?;
     let add_to: Function =
         Reflect::get(&layers_control, &JsValue::from_str("addTo"))?.dyn_into()?;
     add_to.call1(&layers_control, map.as_ref())?;
 
-    let remember = Closure::<dyn Fn(JsValue)>::new(|event: JsValue| {
-        let name = Reflect::get(&event, &JsValue::from_str("name"))
-            .ok()
-            .and_then(|name| name.as_string());
-        if let (Some(name), Some(storage)) = (name, local_storage()) {
-            // Storage may be full or blocked; the choice then only lasts for this map
-            let _ = storage.set_item(BACKGROUND_KEY, &name);
-        }
-    });
     let on: Function = Reflect::get(map.as_ref(), &JsValue::from_str("on"))?.dyn_into()?;
     on.call2(
         map.as_ref(),
         &JsValue::from_str("baselayerchange"),
-        remember.as_ref(),
+        backgrounds.remember.as_ref(),
     )?;
-    Ok(remember)
+    Ok(backgrounds)
 }
 
 pub fn lat_lng(point: GeoPoint) -> LatLng {

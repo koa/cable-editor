@@ -91,7 +91,7 @@ impl ListOfCabinets {
             };
             let new_schacht = (get_role(ctx.link()) >= Role::Planner).then(|| {
                 html! {
-                    <PlanLink to={PlanView::Map { selection: MapSelection::NewSchacht }} class="pf-v6-c-button pf-m-primary">
+                    <PlanLink to={PlanView::map_selecting(MapSelection::NewSchacht)} class="pf-v6-c-button pf-m-primary">
                         {"Neuer Schacht"}
                     </PlanLink>
                 }

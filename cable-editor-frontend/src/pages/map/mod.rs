@@ -24,8 +24,11 @@ use crate::{
         },
         schacht_properties::{ConvertedPoint, GeoPointInput, PositionInput, convert_point},
     },
-    pages::router::{MapSelection, PlanView},
-    util::{get_credentials, get_role, is_wide_screen, navigate, toast_error, toast_success},
+    pages::router::{MapSelection, MapState, PlanView},
+    util::{
+        get_credentials, get_role, is_wide_screen, navigate, replace_view, toast_error,
+        toast_success,
+    },
 };
 use cable_editor_common::{ObjectKind, UserError};
 use gloo_events::EventListener;
@@ -148,7 +151,7 @@ pub struct Map {
     saving: bool,
     locating: bool,
     position: PositionText,
-    /// Cables searched by name, nothing selected
+    /// Cables searched by name, nothing selected; kept in the route
     search: String,
     file: Option<FileImport>,
     file_input: NodeRef,
@@ -156,7 +159,7 @@ pub struct Map {
     /// arrive late: only the last one of each counts
     conversion: u32,
     file_check: u32,
-    /// The view was fitted to the data once
+    /// The view was fitted to the data once, or set by the route
     fitted: bool,
     /// Panel beside the map (else a sheet below it)
     wide: bool,
@@ -177,6 +180,8 @@ pub enum Msg {
     Data(MapEditorData),
     Error(FrontendError),
     Resized,
+    /// The map moved or its background was chosen
+    MapChanged,
     ToggleSheet,
     Search(String),
     Select(Selected),
@@ -252,6 +257,8 @@ impl Msg {
 pub struct MapProps {
     pub plan_id: i32,
     pub selection: MapSelection,
+    /// The part of the map, background and search of a link
+    pub state: MapState,
 }
 
 impl Component for Map {
@@ -280,7 +287,13 @@ impl Component for Map {
             saving: false,
             locating: false,
             position: PositionText::default(),
-            search: String::new(),
+            search: ctx
+                .props()
+                .state
+                .search
+                .as_deref()
+                .unwrap_or_default()
+                .to_string(),
             file: None,
             file_input: NodeRef::default(),
             conversion: 0,
@@ -337,7 +350,14 @@ impl Component for Map {
                 return changed;
             }
             Msg::ToggleSheet => self.sheet_open = !self.sheet_open,
-            Msg::Search(text) => self.search = text,
+            Msg::Search(text) => {
+                self.search = text;
+                self.sync_state(ctx);
+            }
+            Msg::MapChanged => {
+                self.sync_state(ctx);
+                return false;
+            }
             Msg::Select(selected) => self.select(ctx, selected),
             Msg::MapClicked(point) => self.map_clicked(ctx, point),
             Msg::SchachtClicked(key) => self.schacht_clicked(ctx, key),
@@ -562,6 +582,7 @@ impl Component for Map {
     }
 
     fn changed(&mut self, ctx: &Context<Self>, old_props: &Self::Properties) -> bool {
+        let mut render = ctx.props().plan_id != old_props.plan_id;
         let selection = ctx.props().selection;
         if selection != old_props.selection {
             let selected = Selected::from(selection);
@@ -570,8 +591,20 @@ impl Component for Map {
             }
             self.reveal = true;
             self.start_from_path(ctx, selection);
+            render = true;
         }
-        true
+        // The state comes back from the map itself (`sync_state`), or from a link or the
+        // browser's back; only what differs from the map is applied
+        let state = &ctx.props().state;
+        if *state != old_props.state {
+            self.apply_state(state);
+            let search = state.search.as_deref().unwrap_or_default();
+            if search != self.search {
+                self.search = search.to_string();
+                render = true;
+            }
+        }
+        render
     }
 
     fn view(&self, ctx: &Context<Self>) -> Html {
@@ -585,6 +618,11 @@ impl Component for Map {
             if let Err(error) = self.map.create_filling() {
                 ctx.link().send_message(Msg::Error(error));
                 return;
+            }
+            self.apply_state(&ctx.props().state);
+            let changed = ctx.link().callback(|()| Msg::MapChanged);
+            if let Err(error) = self.map.on_change(changed) {
+                ctx.link().send_message(Msg::Error(error));
             }
             if let Some(map) = self.map.map() {
                 // A click on a Schacht, a duct or a handle doesn't reach the map
@@ -707,7 +745,50 @@ impl Map {
             _ => return,
         };
         if selection != ctx.props().selection {
-            navigate(ctx.link(), ctx.props().plan_id, PlanView::Map { selection });
+            let view = PlanView::Map {
+                state: self.state(),
+                selection,
+            };
+            navigate(ctx.link(), ctx.props().plan_id, view);
+        }
+    }
+
+    /// What the map shows besides the selection, as the route keeps it.
+    fn state(&self) -> MapState {
+        MapState {
+            view: self.map.view(),
+            background: self.map.background(),
+            search: Some(self.search.as_str())
+                .filter(|search| !search.trim().is_empty())
+                .map(Box::from),
+        }
+    }
+
+    /// Keeps the part of the map, its background and the search in the route, so a link shows
+    /// the same.
+    fn sync_state(&self, ctx: &Context<Self>) {
+        let state = self.state();
+        if state != ctx.props().state {
+            let view = PlanView::Map {
+                state,
+                selection: ctx.props().selection,
+            };
+            replace_view(ctx.link(), ctx.props().plan_id, view);
+        }
+    }
+
+    /// Shows the part of the map and the background of the route; a part shown this way isn't
+    /// fitted to the data any more.
+    fn apply_state(&mut self, state: &MapState) {
+        if self.map.map().is_none() {
+            return;
+        }
+        if let Some(background) = state.background {
+            self.map.set_background(background);
+        }
+        if let Some(view) = state.view {
+            self.map.set_view(view);
+            self.fitted = true;
         }
     }
 

@@ -186,9 +186,7 @@ impl CabinetOverview {
             Some(point) => format!("{} / {}", format_lv95(point.e), format_lv95(point.n)),
             None => "keine".to_string(),
         };
-        let on_map = PlanView::Map {
-            selection: MapSelection::Schacht { id: schacht.id },
-        };
+        let on_map = PlanView::map_selecting(MapSelection::Schacht { id: schacht.id });
         html! {
             <>
                 <Title level={Level::H2}>{"Eigenschaften"}</Title>
