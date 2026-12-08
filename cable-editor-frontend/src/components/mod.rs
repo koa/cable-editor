@@ -1,4 +1,3 @@
-pub mod cabinet;
 pub mod dialog;
 pub mod fiber;
 pub mod icon_button;
@@ -8,7 +7,6 @@ pub mod load;
 pub mod menu;
 pub mod netbox;
 pub mod page_layout;
-pub mod panel;
 pub mod plan_link;
 pub mod port_usage_issues;
 pub mod print_page;

@@ -7,7 +7,6 @@ use crate::components::menu::{BreadcrumbItem, MenuDropdown, MenuEntry, MenuEntry
 use crate::{
     components::{
         netbox::NetboxHint,
-        panel::{attach_fiber::AttachFiber, loop_editor::LoopPortEditor, show::ShowPanel},
         port_usage_issues::BrokenPortUsageHint,
         recovery::RetryScope,
         user::{RequireRole, UserMenu},
@@ -23,7 +22,10 @@ use crate::{
         map::Map,
         netbox::NetboxPage,
         owner::list::ListOfOwners,
-        panel::EditPanel,
+        panel::{
+            attach_fiber::AttachFiber, loop_editor::LoopPortEditor, port_editor::PortEditor,
+            show::ShowPanel,
+        },
         planning::{edit::EditPlan, list::ListOfPlannings},
         port_usage_issues::PortUsageIssuesPage,
         work_order::WorkOrder,
@@ -151,7 +153,7 @@ impl PanelView {
     pub fn content(&self, plan_id: i32, panel_id: i32) -> Html {
         match self {
             PanelView::Edit => {
-                html!(<EditPanel {plan_id} {panel_id}/>)
+                html!(<PortEditor {panel_id}/>)
             }
             PanelView::Loop => {
                 html!(<LoopPortEditor  {plan_id} {panel_id}/>)

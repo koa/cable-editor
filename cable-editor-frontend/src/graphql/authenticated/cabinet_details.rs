@@ -12,39 +12,15 @@ struct Variables {
 }
 #[derive(cynic::QueryFragment, Debug)]
 #[cynic(graphql_type = "Query", variables = "Variables")]
-struct FetchDuctDetailsQuery {
+struct FetchPanelTreeQuery {
     #[arguments(schachtId: $id)]
     pub schacht: Option<SchachtDetails>,
 }
 
 #[derive(cynic::QueryFragment, Debug)]
-#[cynic(graphql_type = "Query", variables = "Variables")]
-struct FetchSchachtNameQuery {
-    #[arguments(schachtId: $id)]
-    pub schacht: Option<SchachtName>,
-}
-
-#[derive(cynic::QueryFragment, Debug)]
-#[cynic(graphql_type = "Schacht")]
-struct SchachtName {
-    name: String,
-}
-
-/// Name of the Schacht, e.g. for a page title.
-pub async fn fetch_schacht_name(
-    credentials: Option<&OAuth2Context>,
-    id: i32,
-) -> Result<String, FrontendError> {
-    query::<FetchSchachtNameQuery, _>(Variables { id }, credentials)
-        .await?
-        .schacht
-        .map(|s| s.name)
-        .ok_or(FrontendError::not_found(ObjectKind::Schacht, id))
-}
-
-#[derive(cynic::QueryFragment, Debug)]
 #[cynic(graphql_type = "Schacht")]
 struct SchachtDetails {
+    name: String,
     root_panels: Vec<RootPanelEntry>,
 }
 
@@ -79,6 +55,13 @@ struct NetboxDeviceId {
     id: i32,
 }
 
+/// A Schacht's panels as a tree, with its name for the page's title.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SchachtPanelTree {
+    pub name: Box<str>,
+    pub panels: Box<[PanelTreeEntry]>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct PanelTreeEntry {
     pub id: i32,
@@ -95,16 +78,19 @@ struct PanelEntryData {
     netbox_device_id: Option<i32>,
 }
 
-impl PanelTreeEntry {
+impl SchachtPanelTree {
     pub async fn fetch(
         credentials: Option<&OAuth2Context>,
         id: i32,
-    ) -> Result<Box<[PanelTreeEntry]>, FrontendError> {
-        let response = query::<FetchDuctDetailsQuery, _>(Variables { id }, credentials).await?;
+    ) -> Result<SchachtPanelTree, FrontendError> {
+        let schacht = query::<FetchPanelTreeQuery, _>(Variables { id }, credentials)
+            .await?
+            .schacht
+            .ok_or(FrontendError::not_found(ObjectKind::Schacht, id))?;
         let mut panel_data = HashMap::new();
         let mut children = HashMap::<i32, BTreeMap<i32, i32>>::new();
         let mut is_child = HashSet::new();
-        for root_entry in response.schacht.map(|s| s.root_panels).unwrap_or_default() {
+        for root_entry in schacht.root_panels {
             for child in root_entry.all_children_recursive {
                 if let ChildPanelEntry {
                     id,
@@ -144,13 +130,16 @@ impl PanelTreeEntry {
             .copied()
             .filter(|id| !is_child.contains(id))
             .collect::<Vec<_>>();
-        let data = roots
+        let panels = roots
             .into_iter()
             .map(|root_id| collect_children(root_id, &mut children, &mut panel_data))
             .collect();
         // Left over: panels not reachable from a root, e.g. in a cycle
         if children.is_empty() && panel_data.is_empty() {
-            Ok(data)
+            Ok(SchachtPanelTree {
+                name: schacht.name.into(),
+                panels,
+            })
         } else {
             Err(FrontendError::InvalidPanelTree)
         }
