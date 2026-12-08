@@ -116,7 +116,7 @@ impl TreeTableColumn<IdOrNew, PanelEntry, PanelEditAction> for Columns {
 
                 // TextInput rendern
                 Cell::new(html!(
-                    <div class="pf-v6-c-table__tree-view-text" style="width: 100%; min-width: 15em;">
+                    <div class="pf-v6-c-table__tree-view-text panel-editor__name">
                         <TextInput value={text} onchange={onchange} />
                     </div>
                 ))

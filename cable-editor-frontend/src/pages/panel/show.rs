@@ -174,31 +174,21 @@ impl ShowPanel {
         html! {
             <div class="panel-overview-container">
                 // --- Print Only Header ---
-                <div class="print-only pf-v6-u-mb-lg">
-                    <div style="border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 12px;">
-                        <h1 style="font-size: 20pt; font-weight: bold; margin: 0;">
-                            {"Kabel- & Faser-Dokumentation: Verbindungsübersicht"}
-                        </h1>
-                        <div style="font-size: 11pt; color: #444; margin-top: 4px;">
-                            {format!("Schacht: {} | Panel: {}", schacht.name, root_panel.name.as_deref().unwrap_or("-"))}
-                        </div>
+                <div class="print-only panel-overview__print-header">
+                    <h1>{"Kabel- & Faser-Dokumentation: Verbindungsübersicht"}</h1>
+                    <div>
+                        {format!("Schacht: {} | Panel: {}", schacht.name, root_panel.name.as_deref().unwrap_or("-"))}
                     </div>
                 </div>
 
                 // --- Screen Navigation & Toolbar ---
-                <div class="no-print pf-v6-u-mb-md">
-                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
-                        <div>
-                            <div class="overview-action-buttons">
-                                <PrintPageButton />
-                                <PanelLabelButton
-                                    id={root_panel.id}
-                                    name={root_panel.name.clone()}
-                                    parents={root_panel.parent_chain.iter().filter_map(|p| p.name.clone()).collect::<Vec<_>>()}
-                                />
-                            </div>
-                        </div>
-                    </div>
+                <div class="no-print overview-action-buttons pf-v6-u-mb-md">
+                    <PrintPageButton />
+                    <PanelLabelButton
+                        id={root_panel.id}
+                        name={root_panel.name.clone()}
+                        parents={root_panel.parent_chain.iter().filter_map(|p| p.name.clone()).collect::<Vec<_>>()}
+                    />
                 </div>
 
                 // --- Header Summary Card ---
@@ -272,14 +262,13 @@ impl ShowPanel {
                                     }
                                     { for child_panels_with_ports.iter().map(|child| {
                                         let anchor_id = format!("panel-child-{}", child.panel.id);
-                                        let level = child.panel.parent_chain.len().max(1);
-                                        let indent_px = level * 20;
+                                        // Indented by its depth below the root panel
+                                        let level = child.panel.parent_chain.len().clamp(1, 4);
                                         let child_name = child.panel.name.as_deref().unwrap_or("Kassette");
                                         html! {
                                             <a
                                                 href={format!("#{anchor_id}")}
-                                                class="panel-tree-node child-node"
-                                                style={format!("margin-left: {indent_px}px;")}
+                                                class={format!("panel-tree-node child-node panel-tree-node--level-{level}")}
                                             >
                                                 {Icon::AngleRight}
                                                 <span class="pf-v6-u-ml-xs">{child_name}</span>
@@ -383,7 +372,7 @@ impl ShowPanel {
                 }
 
                 // --- Print Footer ---
-                <div class="print-only pf-v6-u-mt-xl" style="border-top: 1px solid #ccc; padding-top: 8px; font-size: 9pt; color: #666; text-align: right;">
+                <div class="print-only panel-overview__print-footer">
                     {format!(
                         "Datenstand {} | Kabel-Editor Dokumentation",
                         self.loaded_at.as_ref().map(local_time).unwrap_or_default()

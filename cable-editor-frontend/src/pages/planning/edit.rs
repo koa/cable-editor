@@ -21,9 +21,9 @@ use crate::{
 };
 use cable_editor_common::ObjectKind;
 use patternfly_yew::prelude::{
-    ActionGroup, Button, ButtonVariant, Cell, CellContext, Color, Form, FormGroup, Label, Level,
-    Panel, PanelMain, PanelMainBody, TableColumn, TableEntryRenderer, TableHeader, TextInput,
-    Title,
+    ActionGroup, Button, ButtonVariant, Cell, CellContext, Color, Form, FormGroup, InputGroup,
+    InputGroupItem, Label, Level, Panel, PanelMain, PanelMainBody, TableColumn, TableEntryRenderer,
+    TableHeader, TextInput, Title,
 };
 use std::{collections::HashMap, rc::Rc};
 use yew::{
@@ -412,19 +412,23 @@ impl EditPlan {
                             </FormGroup>
 
                             <FormGroup label="Planungs-Name">
-                                <div style="display: flex; gap: 8px;">
-                                    <TextInput
-                                        value={self.edit_name.clone()}
-                                        onchange={ctx.link().callback(Msg::UpdateNameInput)}
-                                        disabled={!can_rename || self.saving}
-                                    />
-                                    <Button
-                                        label="Umbenennen"
-                                        variant={ButtonVariant::Secondary}
-                                        disabled={!can_rename || !name_changed || self.saving}
-                                        onclick={ctx.link().callback(|_| Msg::SaveName)}
-                                    />
-                                </div>
+                                <InputGroup>
+                                    <InputGroupItem fill=true>
+                                        <TextInput
+                                            value={self.edit_name.clone()}
+                                            onchange={ctx.link().callback(Msg::UpdateNameInput)}
+                                            disabled={!can_rename || self.saving}
+                                        />
+                                    </InputGroupItem>
+                                    <InputGroupItem>
+                                        <Button
+                                            label="Umbenennen"
+                                            variant={ButtonVariant::Secondary}
+                                            disabled={!can_rename || !name_changed || self.saving}
+                                            onclick={ctx.link().callback(|_| Msg::SaveName)}
+                                        />
+                                    </InputGroupItem>
+                                </InputGroup>
                             </FormGroup>
                             <FormGroup label="Netbox">
                                 if details.netbox_active {

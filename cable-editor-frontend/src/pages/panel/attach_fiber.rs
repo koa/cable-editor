@@ -26,7 +26,8 @@ use cable_editor_common::ObjectKind;
 use itertools::Itertools;
 use patternfly_yew::prelude::{
     Alert, AlertType, Button, ButtonVariant, Cell, CellContext, Icon, Panel, PanelMain,
-    PanelMainBody, SelectItemRenderer, TableColumn, TableEntryRenderer, TableHeader,
+    PanelMainBody, SelectItemRenderer, Split, SplitItem, Stack, StackItem, TableColumn,
+    TableEntryRenderer, TableHeader,
 };
 use std::{
     collections::{BTreeMap, HashSet},
@@ -509,8 +510,8 @@ impl AttachFiber {
         let port_display = if is_loop {
             if let Some(fiber_info) = loop_fiber {
                 html! {
-                    <div style="display: flex; align-items: center; gap: 6px;">
-                        <FiberNumber bundle={fiber_info.bundle} fiber={fiber_info.fiber}/>
+                    <div>
+                        <FiberNumber bundle={fiber_info.bundle} fiber={fiber_info.fiber}/>{" "}
                         <span class="pf-v6-u-font-size-xs pf-v6-u-text-color-subtle">
                             {format!("(#{})", port.order_number)}
                         </span>
@@ -518,8 +519,8 @@ impl AttachFiber {
                 }
             } else {
                 html! {
-                    <div style="display: flex; align-items: center; gap: 6px;">
-                        <strong>{"Loop"}</strong>
+                    <div>
+                        <strong>{"Loop"}</strong>{" "}
                         <span class="pf-v6-u-font-size-xs pf-v6-u-text-color-subtle">
                             {format!("(#{})", port.order_number)}
                         </span>
@@ -533,14 +534,14 @@ impl AttachFiber {
         };
 
         html! {
-            <div style="display: flex; align-items: center; justify-content: space-between;">
-                <div>
+            <Split gutter=true>
+                <SplitItem fill=true>
                     {port_display} {status_icon}
                     <div class="pf-v6-u-font-size-sm">{type_text}</div>
                     {loop_hint}
-                </div>
-                <div>{reset_btn}</div>
-            </div>
+                </SplitItem>
+                <SplitItem>{reset_btn}</SplitItem>
+            </Split>
         }
     }
 
@@ -572,10 +573,10 @@ impl AttachFiber {
                 };
 
                 html! {
-                    <div style="display: flex; align-items: center; justify-content: space-between;">
-                        <div>{ self.view_assigned_slot(&key) }</div>
-                        <div>{ unlink_btn }</div>
-                    </div>
+                    <Split gutter=true>
+                        <SplitItem fill=true>{ self.view_assigned_slot(&key) }</SplitItem>
+                        <SplitItem>{ unlink_btn }</SplitItem>
+                    </Split>
                 }
             }
             SlotState::Empty => {
@@ -617,9 +618,9 @@ impl AttachFiber {
 
         html! {
             <>
-                <div style="font-weight: bold;">{cable_name}</div>
+                <div><strong>{cable_name}</strong></div>
                 {stray}
-                <div style="margin-top: 4px; margin-bottom: 4px;">
+                <div class="pf-v6-u-my-xs">
                     <FiberNumber bundle={key.bundle} fiber={key.fiber}/>
                 </div>
                 {endpoint}
@@ -707,13 +708,17 @@ impl AttachFiber {
             Html::default()
         };
         html! {
-            <div style="display: flex; gap: 8px; align-items: center;">
-                <div style="display: flex; flex-direction: column; gap: 4px; min-width: 200px;">
-                    {cable_bundle_select}
-                    {fiber_select}
-                </div>
-                <IconButton icon={Icon::Times} name="Abbrechen" onclick={ctx.link().callback(|_| Msg::CancelEdit)} />
-            </div>
+            <Split gutter=true>
+                <SplitItem fill=true>
+                    <Stack gutter=true>
+                        <StackItem>{cable_bundle_select}</StackItem>
+                        <StackItem>{fiber_select}</StackItem>
+                    </Stack>
+                </SplitItem>
+                <SplitItem>
+                    <IconButton icon={Icon::Times} name="Abbrechen" onclick={ctx.link().callback(|_| Msg::CancelEdit)} />
+                </SplitItem>
+            </Split>
         }
     }
 

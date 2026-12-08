@@ -60,12 +60,16 @@ fn view_panel(panel: &SchachtPanelEntry) -> Html {
         .name
         .clone()
         .unwrap_or_else(|| format!("Panel {}", panel.id));
-    let depth = format!("--panel-depth: {}", panel.parents.len());
+    // Indented by its depth below the root panels
+    let class = format!(
+        "pf-v6-c-data-list__cell schacht-panels__name schacht-panels__name--depth-{}",
+        panel.parents.len().min(4)
+    );
     html! {
         <li class="pf-v6-c-data-list__item" key={panel.id}>
             <div class="pf-v6-c-data-list__item-row">
                 <div class="pf-v6-c-data-list__item-content">
-                    <div class="pf-v6-c-data-list__cell schacht-panels__name" style={depth}>
+                    <div {class}>
                         <PanelLink id={panel.id} text={name}/>
                         if panel.port_count > 0 {
                             <span class="pf-v6-u-ml-sm pf-v6-u-text-color-subtle">

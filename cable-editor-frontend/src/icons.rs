@@ -27,6 +27,7 @@ pub fn icon_fiber_cut() -> Html {
 /// An SVG icon in the size and colour of the text around it, like the font icons
 fn fiber_icon(path: &'static str) -> Html {
     html! {
+        // konventionen:ignore stil-in-klassen the same inline style as patternfly-yew's own icons
         <svg style="vertical-align: -0.125em;" fill="currentColor" height="1em" width="1em" viewBox="0 0 512 512" aria-hidden="true">
             <path d={path}></path>
         </svg>

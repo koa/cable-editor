@@ -212,6 +212,11 @@ const rules = [
     find: (f) => (f.rel === path.join('components', 'table.rs') ? [] : grep(f, /\bonsort=/).map((line) => ({ line }))),
   },
   {
+    id: 'stil-in-klassen',
+    message: 'Kein style= im Markup: Layout mit Flex/Split/Stack/InputGroup von patternfly-yew, sonst eine Klasse in style.scss, Abschnitt 6',
+    find: (f) => grep(f, /\bstyle=["{]/).map((line) => ({ line })),
+  },
+  {
     id: 'tabelle-listtable',
     message: 'Tabellen als ListTable (components/table.rs) bauen, Abschnitt 6',
     find: (f) => (f.rel === path.join('components', 'table.rs') ? [] : grep(f, /<Table<|<ComposableTable\b|<table\b/).map((line) => ({ line }))),

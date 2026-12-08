@@ -257,6 +257,13 @@ body {
         color: var(--pf-t--global--text--color--subtle);
       }
     }
+
+    // Indented by the panel's depth below the root panel
+    @for $level from 1 through 4 {
+      .panel-tree-node--level-#{$level} {
+        margin-inline-start: $level * 1.25rem;
+      }
+    }
   }
 
   .panel-overview-section {
@@ -499,6 +506,33 @@ body {
     padding: 0 !important;
   }
 
+  // The panel overview's header and footer on paper (pages/panel/show.rs)
+  .panel-overview__print-header {
+    border-bottom: 2px solid #000;
+    padding-bottom: 8px !important;
+
+    h1 {
+      font-size: 20pt;
+      font-weight: bold;
+      margin: 0;
+    }
+
+    div {
+      font-size: 11pt;
+      color: #444;
+      margin-top: 4px;
+    }
+  }
+
+  .panel-overview__print-footer {
+    border-top: 1px solid #ccc;
+    padding-top: 8px !important;
+    margin-top: 24px !important;
+    font-size: 9pt;
+    color: #666;
+    text-align: right;
+  }
+
   .no-print,
   .pf-v6-c-page__sidebar,
   .pf-v6-c-masthead,
@@ -595,8 +629,10 @@ body {
 .schacht-panels {
   margin-block-end: var(--pf-t--global--spacer--lg);
 
-  .schacht-panels__name {
-    padding-inline-start: calc(var(--panel-depth, 0) * var(--pf-t--global--spacer--lg));
+  @for $depth from 1 through 4 {
+    .schacht-panels__name--depth-#{$depth} {
+      padding-inline-start: calc(#{$depth} * var(--pf-t--global--spacer--lg));
+    }
   }
 }
 
@@ -1444,4 +1480,18 @@ body {
 // An editor's content while it is saved (components/save_actions.rs `Saving`): kept, not changeable
 .editor-content[inert] {
   opacity: 0.6;
+}
+
+// The live preview of a label (components/label_printer.rs)
+.label-printer__preview {
+  display: block;
+  max-width: 100%;
+  max-height: 48px;
+  border: 1px solid var(--pf-t--global--border--color--default);
+}
+
+// A panel's name in the tree of the panel editor (pages/cabinet/edit.rs)
+.panel-editor__name {
+  width: 100%;
+  min-width: 15em;
 }
