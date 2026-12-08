@@ -67,8 +67,9 @@ und was das Backend liefert, steht in `fehlermeldungen.md`, der Aufbau des Bread
   Formularfeld sind, sondern ein eigener Editor.
 - Ein neues Objekt mit eigener Seite (Schachttyp) zeigt im Breadcrumb als letztes Element
   „Neuer Schachttyp“, als Text.
-- Was wie ein Knopf aussieht und navigiert, ist ein `PlanLink` mit Knopf-Klassen; Seiten bauen
-  kein rohes `Link<AppRoute>`.
+- Was wie ein Knopf aussieht und navigiert, ist ein `PlanButton` (`components/plan_link.rs`:
+  ein `PlanLink` mit den Klassen eines Knopfs, `variant`, `icon`); Seiten bauen kein rohes
+  `Link<AppRoute>` und setzen `pf-v6-c-button` nicht selbst.
 - Neue Objekte anlegen: Schacht, Trasse und Kabel entstehen auf der Karte mit ihrem Werkzeug
   („Neuer Schacht“ usw. in den Listen öffnet die Karte damit) und werden mit den übrigen
   gesammelten Änderungen gespeichert („Speichern“, Toast „3 Änderungen gespeichert“). Der
@@ -157,7 +158,7 @@ und was das Backend liefert, steht in `fehlermeldungen.md`, der Aufbau des Bread
 - **Komponenten statt Klassen:** wo patternfly-yew eine Komponente hat (`Panel`, `Label`, `List`,
   `ToggleGroup`, `Divider`, `Card`, `Alert`, `Title`), wird sie verwendet, nicht die Klassen von
   PatternFly auf HTML-Elementen. Ausnahmen, weil patternfly-yew es nicht kann: Links mit dem
-  Aussehen eines Knopfs (`PlanLink` mit `pf-v6-c-button`, ein `Button` ist kein Link), Knöpfe mit
+  Aussehen eines Knopfs (`PlanButton`, ein `Button` ist kein Link), Knöpfe mit
   `title` (`IconButton`, `PrintPageButton`), das eigene `PopupMenu`, Seite und Breadcrumb im
   Router, die Data-List der Panels (patternfly-yew hat keine) und das Faser-Label
   (`FiberLabel`: eigene Farben, `Label` kennt nur seine Palette).
@@ -174,7 +175,7 @@ noch nicht eingeschalteten Prüfungen einzeln. Drei Ebenen, von der strengsten z
 | Ebene | Werkzeug | Prüft |
 | --- | --- | --- |
 | Compiler | `cargo clippy -p cable-editor-frontend --target wasm32-unknown-unknown` (`cable-editor-frontend/clippy.toml`, `[lints.clippy]`) | keine Browser-Dialoge (`alert`, `confirm`, `prompt`), kein `log::error!` (Fehler gehören in die Oberfläche), keine Panics (`unwrap`, `expect`, `panic!`), kein rohes `Link` des Routers |
-| Quelltext | `local/konventionen/static.mjs` | Beschriftungen (Abschnitt 1), Fehler als `FrontendError` und Toast-Titel (4), Symbolknöpfe als `IconButton`, „Seite drucken“ nur an einer Stelle, `PlanLink` statt `Link<AppRoute>` (3), Tabellen als `ListTable`, Komponenten statt Klassen von PatternFly, keine Klassen, die es in PatternFly 6 nicht gibt (6) |
+| Quelltext | `local/konventionen/static.mjs` | Beschriftungen (Abschnitt 1), Fehler als `FrontendError` und Toast-Titel (4), Symbolknöpfe als `IconButton`, „Seite drucken“ nur an einer Stelle, `PlanLink` statt `Link<AppRoute>` und `PlanButton` statt Knopf-Klassen auf einem Link (3), Tabellen als `ListTable`, Komponenten statt Klassen von PatternFly, keine Klassen, die es in PatternFly 6 nicht gibt (6) |
 | Browser | `local/konventionen/pages.mjs` (Playwright gegen den Mock) | Verlassen einer Seite mit Änderungen (Link, „Zurück“, Fenster schliessen), jede Route als Handy und Desktop: keine Konsolenfehler, kein waagerechter Überlauf, genau eine sichtbare `h1`, höchstens ein aktiver Eintrag je Breadcrumb-Menü, „Keine Berechtigung“ ohne die nötige Rolle, jeder Knopf und Link hat einen Namen |
 
 - Eine Prüfung mit „ausstehend“ gehört zu einem Umsetzungsschritt, der noch fehlt; der Commit

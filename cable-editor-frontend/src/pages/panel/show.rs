@@ -11,7 +11,7 @@ use crate::{
         fiber::FiberNumber,
         label_printer::PanelLabelButton,
         links::{CableLink, PanelLink, SchachtLink},
-        plan_link::PlanLink,
+        plan_link::PlanButton,
     },
     error::FrontendError,
     graphql::authenticated::{
@@ -351,22 +351,16 @@ impl ShowPanel {
                                     />
                                     if can_plan {
                                         if has_direct_ports {
-                                            <PlanLink
+                                            <PlanButton
                                                 to={PlanView::Panel { id: child_id, view: PanelView::Attach }}
-                                                class="no-print pf-v6-c-button pf-m-secondary"
-                                            >
-                                                <IconLink/>
-                                                <span class="pf-v6-u-ml-xs">{"Fasern auflegen"}</span>
-                                            </PlanLink>
+                                                label="Fasern auflegen" icon={html!(<IconLink/>)} class="no-print"
+                                            />
                                         }
                                         if has_direct_loops {
-                                            <PlanLink
+                                            <PlanButton
                                                 to={PlanView::Panel { id: child_id, view: PanelView::Loop }}
-                                                class="no-print pf-v6-c-button pf-m-secondary"
-                                            >
-                                                {Icon::Redo}
-                                                <span class="pf-v6-u-ml-xs">{"Loops verbinden"}</span>
-                                            </PlanLink>
+                                                label="Loops verbinden" icon={html!({Icon::Redo})} class="no-print"
+                                            />
                                         }
                                     }
                                 </div>

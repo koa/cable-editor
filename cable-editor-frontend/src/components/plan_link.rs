@@ -2,7 +2,11 @@
 // take care of the plan in the path (see docs/frontend-konventionen.md, section 3).
 #![allow(clippy::disallowed_types)]
 use crate::pages::router::{AppRoute, PlanView};
-use yew::{AttrValue, Callback, Component, Context, Html, Properties, function_component, html};
+use patternfly_yew::prelude::ButtonVariant;
+use yew::{
+    AttrValue, Callback, Classes, Component, Context, Html, Properties, classes,
+    function_component, html,
+};
 use yew_nested_router::{
     components::{Link, LinkProperties},
     prelude::RouterContext,
@@ -56,6 +60,40 @@ impl Component for PlanLink {
             inactive: props.inactive.clone(),
         };
         html!(<Link<AppRoute> ..props/>)
+    }
+}
+
+#[derive(Properties, PartialEq)]
+pub struct PlanButtonProps {
+    pub to: PlanView,
+    pub label: AttrValue,
+    #[prop_or(ButtonVariant::Secondary)]
+    pub variant: ButtonVariant,
+    /// A patternfly-yew `Icon` or one of `crate::icons`, before the label
+    #[prop_or_default]
+    pub icon: Option<Html>,
+    /// More classes, e.g. `no-print`
+    #[prop_or_default]
+    pub class: Classes,
+}
+
+/// A link to a view of the plan looking like a button, e.g. „Neuer Schacht“ or „Panels
+/// bearbeiten“: navigating is a link (opens in a new tab, shows its address), so it isn't a
+/// patternfly-yew `Button`. The one place putting PatternFly's button classes on a link.
+#[function_component]
+pub fn PlanButton(props: &PlanButtonProps) -> Html {
+    let class = classes!(
+        "pf-v6-c-button",
+        props.variant.as_classes(),
+        props.class.clone()
+    );
+    html! {
+        <PlanLink to={props.to.clone()} {class}>
+            if let Some(icon) = &props.icon {
+                <span class="pf-v6-c-button__icon pf-m-start">{icon.clone()}</span>
+            }
+            {props.label.clone()}
+        </PlanLink>
     }
 }
 

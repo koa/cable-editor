@@ -11,7 +11,7 @@ use crate::{
         icon_button::IconButton,
         links::{OwnerLink, SchachtTypLink},
         page_layout::PageLayout,
-        plan_link::PlanLink,
+        plan_link::PlanButton,
         select::Select,
     },
     error::FrontendError,
@@ -586,8 +586,8 @@ impl Map {
         let overview = match key {
             IdOrNew::Id(id) => Some(html! {
                 <div class="map-page__actions">
-                    <PlanLink to={PlanView::Cabinet { id, view: CabinetView::Overview }}
-                        class="pf-v6-c-button pf-m-link pf-m-inline">{"Panels und Kabel"}</PlanLink>
+                    <PlanButton to={PlanView::Cabinet { id, view: CabinetView::Overview }}
+                        label="Panels und Kabel" variant={ButtonVariant::InlineLink}/>
                 </div>
             }),
             IdOrNew::Temporary(_) => None,
@@ -795,8 +795,8 @@ impl Map {
         let page = match key {
             IdOrNew::Id(id) => Some(html! {
                 <div class="map-page__actions">
-                    <PlanLink to={PlanView::Duct { id, view: DuctView::show() }}
-                        class="pf-v6-c-button pf-m-link pf-m-inline">{"Seite der Trasse"}</PlanLink>
+                    <PlanButton to={PlanView::Duct { id, view: DuctView::show() }}
+                        label="Seite der Trasse" variant={ButtonVariant::InlineLink}/>
                 </div>
             }),
             IdOrNew::Temporary(_) => None,

@@ -1,7 +1,7 @@
 use crate::components::load::Load;
 use crate::components::page_layout::PageLayout;
 use crate::{
-    components::{links::SchachtLink, plan_link::PlanLink, table::ListTable},
+    components::{links::SchachtLink, plan_link::PlanButton, table::ListTable},
     error::FrontendError,
     graphql::authenticated::{
         current_user::Role,
@@ -11,7 +11,8 @@ use crate::{
     util::{get_credentials, get_role},
 };
 use patternfly_yew::prelude::{
-    Cell, CellContext, Order, TableColumn, TableEntryRenderer, TableHeader, TableHeaderSortBy,
+    ButtonVariant, Cell, CellContext, Order, TableColumn, TableEntryRenderer, TableHeader,
+    TableHeaderSortBy,
 };
 use std::rc::Rc;
 use yew::{
@@ -93,9 +94,7 @@ impl ListOfCabinets {
             };
             let new_schacht = (get_role(ctx.link()) >= Role::Planner).then(|| {
                 html! {
-                    <PlanLink to={PlanView::map_selecting(MapSelection::NewSchacht)} class="pf-v6-c-button pf-m-primary">
-                        {"Neuer Schacht"}
-                    </PlanLink>
+                    <PlanButton to={PlanView::map_selecting(MapSelection::NewSchacht)} label="Neuer Schacht" variant={ButtonVariant::Primary}/>
                 }
             });
             html! {

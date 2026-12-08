@@ -194,6 +194,14 @@ const rules = [
     find: (f) => (f.rel === path.join('components', 'plan_link.rs') ? [] : grep(f, /<Link<AppRoute>/).map((line) => ({ line }))),
   },
   {
+    id: 'knopf-als-link',
+    message: 'Link im Aussehen eines Knopfs: PlanButton (components/plan_link.rs) statt der Klassen von pf-v6-c-button',
+    find: (f) =>
+      ['plan_link.rs', 'icon_button.rs', 'print_page.rs', 'table.rs'].some((name) => f.rel === path.join('components', name))
+        ? []
+        : grep(f, /pf-v6-c-button(?![\w-])/).map((line) => ({ line })),
+  },
+  {
     id: 'tabelle-listtable',
     message: 'Tabellen als ListTable (components/table.rs) bauen, Abschnitt 6',
     find: (f) => (f.rel === path.join('components', 'table.rs') ? [] : grep(f, /<Table<|<ComposableTable\b|<table\b/).map((line) => ({ line }))),

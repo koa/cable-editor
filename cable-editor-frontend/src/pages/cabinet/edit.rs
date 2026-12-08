@@ -3,7 +3,7 @@ use crate::graphql::authenticated::list_plans::BASELINE_PLAN_ID;
 use crate::{
     components::page_layout::{PageLayout, object_title},
     components::table::{TreeModel, TreeState, TreeTable, TreeTableColumn, TreeTableContext},
-    components::{icon_button::IconButton, plan_link::PlanLink, unsaved::Unsaved},
+    components::{icon_button::IconButton, plan_link::PlanButton, unsaved::Unsaved},
     error::FrontendError,
     graphql::authenticated::{
         IdOrNew,
@@ -24,8 +24,8 @@ use patternfly_yew::prelude::{
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use yew::{
-    Callback, Component, Context, Html, Properties, classes, html, html::IntoPropValue,
-    html_nested, platform::spawn_local,
+    Callback, Component, Context, Html, Properties, html, html::IntoPropValue, html_nested,
+    platform::spawn_local,
 };
 
 /// Editing the panels of a Schacht, separate from its overview (`overview.rs`).
@@ -159,19 +159,19 @@ impl TreeTableColumn<IdOrNew, PanelEntry, PanelEditAction> for Columns {
                     buttons.push(html!(<IconButton icon={Icon::Trash} name="Entfernen" {onclick} variant={ButtonVariant::DangerSecondary} />))
                 }
                 if !*modified && let IdOrNew::Id(id) = &context.key {
-                    let class = classes!("pf-v6-c-button", "pf-m-secondary");
                     let id = *id;
                     let panel = |view| PlanView::Panel { id, view };
                     buttons.push(
-                        html!(<PlanLink to={panel(PanelView::Edit)} class={class.clone()}>{format!("{} Ports bearbeiten",context.row.port_count)}</PlanLink>),
+                        html!(<PlanButton to={panel(PanelView::Edit)} label={format!("{} Ports bearbeiten", context.row.port_count)}/>),
                     );
-                    buttons.push(html!(<PlanLink to={panel(PanelView::Show)} class={class.clone()}>{"Übersicht"}</PlanLink>));
+                    buttons
+                        .push(html!(<PlanButton to={panel(PanelView::Show)} label="Übersicht"/>));
                     if *plan_id != BASELINE_PLAN_ID {
                         if context.row.has_loop {
-                            buttons.push(html!(<PlanLink to={panel(PanelView::Loop)} class={class.clone()}>{"Loops verbinden"}</PlanLink>));
+                            buttons.push(html!(<PlanButton to={panel(PanelView::Loop)} label="Loops verbinden"/>));
                         }
                         if context.row.port_count > 0 {
-                            buttons.push(html!(<PlanLink to={panel(PanelView::Attach)} {class}>{"Fasern auflegen"}</PlanLink>));
+                            buttons.push(html!(<PlanButton to={panel(PanelView::Attach)} label="Fasern auflegen"/>));
                         }
                     }
                 }

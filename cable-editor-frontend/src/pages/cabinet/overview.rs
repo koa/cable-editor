@@ -4,7 +4,7 @@ use crate::{
         label_printer::{LabelText, PanelLabelButton, PrintLabelButton, check_printer_supported},
         links::{CableLink, OwnerLink, PanelLink, SchachtLink, SchachtTypLink},
         page_layout::{PageLayout, object_title},
-        plan_link::PlanLink,
+        plan_link::PlanButton,
         table::ListTable,
     },
     error::FrontendError,
@@ -204,9 +204,8 @@ impl CabinetOverview {
                     <DescriptionGroup term="Geändert">{schacht.changed_at.local()}</DescriptionGroup>
                 </DescriptionList>
                 <div class="pf-v6-u-my-md">
-                    <PlanLink to={on_map} class="pf-v6-c-button pf-m-secondary">
-                        {if role >= Role::Planner { "Auf der Karte bearbeiten" } else { "Auf der Karte zeigen" }}
-                    </PlanLink>
+                    <PlanButton to={on_map}
+                        label={if role >= Role::Planner { "Auf der Karte bearbeiten" } else { "Auf der Karte zeigen" }}/>
                 </div>
                 <div class="cabinet-overview__lists">
                     <div>
@@ -220,9 +219,7 @@ impl CabinetOverview {
                         }
                         if role >= edit_panels.required_role() {
                             <div class="pf-v6-u-mb-xl">
-                                <PlanLink to={edit_panels} class="pf-v6-c-button pf-m-secondary">
-                                    {"Panels bearbeiten"}
-                                </PlanLink>
+                                <PlanButton to={edit_panels} label="Panels bearbeiten"/>
                             </div>
                         }
                     </div>

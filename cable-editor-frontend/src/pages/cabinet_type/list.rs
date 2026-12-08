@@ -2,7 +2,11 @@
 
 use crate::components::load::Load;
 use crate::{
-    components::{page_layout::PageLayout, plan_link::PlanLink, table::ListTable},
+    components::{
+        page_layout::PageLayout,
+        plan_link::{PlanButton, PlanLink},
+        table::ListTable,
+    },
     error::FrontendError,
     graphql::authenticated::{
         current_user::Role,
@@ -11,7 +15,9 @@ use crate::{
     pages::router::PlanView,
     util::{get_credentials, get_role},
 };
-use patternfly_yew::prelude::{Cell, CellContext, TableColumn, TableEntryRenderer, TableHeader};
+use patternfly_yew::prelude::{
+    ButtonVariant, Cell, CellContext, TableColumn, TableEntryRenderer, TableHeader,
+};
 use std::rc::Rc;
 use uuid::Uuid;
 use yew::{
@@ -100,9 +106,7 @@ impl Component for ListOfCabinetTypes {
                         />
                         if get_role(ctx.link()) >= Role::Admin {
                             <div>
-                                <PlanLink to={PlanView::NewCabinetType { id: Uuid::new_v4() }} class="pf-v6-c-button pf-m-primary">
-                                    {"Neuer Schachttyp"}
-                                </PlanLink>
+                                <PlanButton to={PlanView::NewCabinetType { id: Uuid::new_v4() }} label="Neuer Schachttyp" variant={ButtonVariant::Primary}/>
                             </div>
                         }
                     </>

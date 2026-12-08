@@ -3,7 +3,7 @@ use crate::{
     components::{
         links::{CableLink, OwnerLink, SchachtLink},
         page_layout::{PageLayout, object_title},
-        plan_link::PlanLink,
+        plan_link::PlanButton,
     },
     error::FrontendError,
     geo::map::{MapHolder, MapPart, duct_line, schacht_marker},
@@ -122,9 +122,7 @@ impl Component for ShowDuct {
                     // Readers may open the page too, but only to look at what is shown here
                     if get_role(ctx.link()) >= Role::Planner {
                         <div class="pf-v6-u-mt-md">
-                            <PlanLink to={edit} class="pf-v6-c-button pf-m-secondary">
-                                {"Auf der Karte bearbeiten"}
-                            </PlanLink>
+                            <PlanButton to={edit} label="Auf der Karte bearbeiten"/>
                         </div>
                     }
                 </>

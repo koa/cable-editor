@@ -3,7 +3,7 @@ use crate::{
     components::{
         links::{CableLink, SchachtLink},
         page_layout::PageLayout,
-        plan_link::PlanLink,
+        plan_link::PlanButton,
         table::ListTable,
     },
     error::FrontendError,
@@ -15,7 +15,8 @@ use crate::{
     util::{get_credentials, get_role},
 };
 use patternfly_yew::prelude::{
-    Cell, CellContext, Order, TableColumn, TableEntryRenderer, TableHeader, TableHeaderSortBy,
+    ButtonVariant, Cell, CellContext, Order, TableColumn, TableEntryRenderer, TableHeader,
+    TableHeaderSortBy,
 };
 use std::{cmp::Ordering, rc::Rc};
 use yew::{
@@ -173,9 +174,7 @@ impl ListOfCables {
                 if get_role(ctx.link()) >= Role::Planner {
                     // Not stretched to the width of the page's content
                     <div>
-                        <PlanLink to={PlanView::map_selecting(MapSelection::NewCable)} class="pf-v6-c-button pf-m-primary">
-                            {"Neues Kabel"}
-                        </PlanLink>
+                        <PlanButton to={PlanView::map_selecting(MapSelection::NewCable)} label="Neues Kabel" variant={ButtonVariant::Primary}/>
                     </div>
                 }
             </>
