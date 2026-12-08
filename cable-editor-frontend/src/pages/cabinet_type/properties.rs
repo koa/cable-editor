@@ -3,7 +3,7 @@
 //! the delivery to the Leitungskataster. Everyone else sees the page read-only.
 
 use crate::components::load::Load;
-use crate::components::save_actions::SaveActions;
+use crate::components::save_actions::{SaveActions, Saving};
 use crate::components::select::Select;
 use crate::util::request;
 use crate::{
@@ -376,6 +376,7 @@ impl CabinetTypeProperties {
         });
         html! {
             <Form>
+                <Saving saving={self.saving}>
                 <FormGroup label="Name" required={!readonly}>
                     <TextInput
                         value={self.name.clone()}
@@ -396,6 +397,7 @@ impl CabinetTypeProperties {
                 if let Some(schaechte) = schaechte {
                     <p class="cabinet-type__hint">{schaechte}</p>
                 }
+                </Saving>
                 if !readonly {
                     {self.view_actions(ctx)}
                 }

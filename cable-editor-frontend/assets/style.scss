@@ -1482,6 +1482,12 @@ body {
   opacity: 0.6;
 }
 
+// Its fields inside a form keep the form's spacing
+.pf-v6-c-form > .editor-content {
+  display: grid;
+  gap: inherit;
+}
+
 // The live preview of a label (components/label_printer.rs)
 .label-printer__preview {
   display: block;
