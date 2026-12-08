@@ -3,6 +3,7 @@
 //! the delivery to the Leitungskataster. Everyone else sees the page read-only.
 
 use crate::components::load::Load;
+use crate::components::save_actions::SaveActions;
 use crate::components::select::Select;
 use crate::{
     components::{
@@ -24,7 +25,7 @@ use crate::{
 };
 use cable_editor_common::ObjectKind;
 use patternfly_yew::prelude::{
-    ActionGroup, Button, ButtonVariant, Form, FormGroup, Icon, Spinner, TextInput, TextInputType,
+    Button, ButtonVariant, Form, FormGroup, Icon, TextInput, TextInputType,
 };
 use wasm_bindgen_futures::JsFuture;
 use web_sys::HtmlInputElement;
@@ -436,9 +437,6 @@ impl CabinetTypeProperties {
     }
 
     fn view_actions(&self, ctx: &Context<Self>) -> Html {
-        if self.saving {
-            return html!(<Spinner/>);
-        }
         let is_new = self.is_new(ctx);
         let unused = self.stored().is_some_and(|typ| typ.schacht_count == 0);
         let name = self
@@ -447,18 +445,17 @@ impl CabinetTypeProperties {
             .unwrap_or_default();
         let delete = (!is_new && unused).then(|| {
             let onclick = confirm_delete(ctx.link(), "Schachttyp", &name, ctx.link().callback(|()| Msg::Delete));
-            html_nested!(<Button variant={ButtonVariant::DangerSecondary} label="Löschen" {onclick}/>)
+            html_nested!(<Button variant={ButtonVariant::DangerSecondary} label="Löschen" disabled={self.saving} {onclick}/>)
         });
         html! {
-            <ActionGroup>
-                <Button
-                    variant={ButtonVariant::Primary}
-                    label={if is_new { "Anlegen" } else { "Speichern" }}
-                    onclick={ctx.link().callback(|_| Msg::Save)}
-                    disabled={!self.has_changes(ctx)}
-                />
+            <SaveActions
+                label={if is_new { "Anlegen" } else { "Speichern" }}
+                can_save={self.has_changes(ctx)}
+                saving={self.saving}
+                on_save={ctx.link().callback(|()| Msg::Save)}
+            >
                 {for delete}
-            </ActionGroup>
+            </SaveActions>
         }
     }
 }

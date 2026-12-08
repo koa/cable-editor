@@ -6,6 +6,7 @@ use super::{
     Edit, FileImport, Map, Msg, PositionState, Selected, Tool,
     model::{Cable, Duct, Kind, Model, Schacht},
 };
+use crate::components::save_actions::SaveActions;
 use crate::{
     components::{
         icon_button::IconButton,
@@ -270,16 +271,14 @@ impl Map {
                     >
                         {list}
                     </ExpandableSection>
-                    <ActionGroup>
-                        <Button
-                            variant={ButtonVariant::Primary}
-                            label="Speichern"
-                            disabled={!problems.is_empty() || self.saving}
-                            onclick={link.callback(|_| Msg::Save)}
-                        />
+                    <SaveActions
+                        can_save={problems.is_empty()}
+                        saving={self.saving}
+                        on_save={link.callback(|()| Msg::Save)}
+                    >
                         <Button variant={ButtonVariant::Link} label="Alle verwerfen" disabled={self.saving}
                             onclick={link.callback(|_| Msg::Discard)}/>
-                    </ActionGroup>
+                    </SaveActions>
                 </Alert>
             </div>
         }

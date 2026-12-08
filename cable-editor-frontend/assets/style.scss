@@ -1440,3 +1440,8 @@ body {
 .lkmap .pf-v6-c-label__text {
   white-space: normal;
 }
+
+// An editor's content while it is saved (components/save_actions.rs `Saving`): kept, not changeable
+.editor-content[inert] {
+  opacity: 0.6;
+}

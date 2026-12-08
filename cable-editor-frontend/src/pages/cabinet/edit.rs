@@ -1,4 +1,5 @@
 use crate::components::load::Load;
+use crate::components::save_actions::{SaveActions, Saving};
 use crate::graphql::authenticated::list_plans::BASELINE_PLAN_ID;
 use crate::{
     components::page_layout::{PageLayout, object_title},
@@ -18,8 +19,7 @@ use crate::graphql::authenticated::edit_cabinet::{
     FlatPanelInput, OverviewNetboxDevice, update_panels_in_cabinet,
 };
 use patternfly_yew::prelude::{
-    ActionGroup, Button, ButtonVariant, Cell, Icon, Spinner, TableColumn, TableHeader, TableMode,
-    TextInput,
+    Button, ButtonVariant, Cell, Icon, TableColumn, TableHeader, TableMode, TextInput,
 };
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -499,9 +499,6 @@ impl Component for EditCabinetPanels {
 
 impl EditCabinetPanels {
     fn view_content(&self, ctx: &Context<Self>) -> Html {
-        if self.saving {
-            return html!(<Spinner />);
-        }
         self.loaded_panels.view(|_| {
             let modified = self.has_changes();
             let plan_id = ctx.props().plan_id;
@@ -520,33 +517,34 @@ impl EditCabinetPanels {
                 .as_ref()
                 .map(IntoPropValue::<Html>::into_prop_value);
             let create_panel_callback = ctx.link().callback(|_| Msg::CreatePanel);
-            let save_callback = ctx.link().callback(|_| Msg::Save);
+            let save_callback = ctx.link().callback(|()| Msg::Save);
             let row_event = ctx.link().callback(Msg::PanelEvent);
 
             html! {
                 <>
                 {error}
-                <TreeTable<IdOrNew, PanelEntry,PanelEditAction, Columns>
-                    state={self.state.clone()}
-                    on_toggle={ctx.link().callback(|_| Msg::Toggled)}
-                    mode={TableMode::Default}
-                    {row_event}
-                    {header}
-                    {model}
+                <Saving saving={self.saving}>
+                    <TreeTable<IdOrNew, PanelEntry,PanelEditAction, Columns>
+                        state={self.state.clone()}
+                        on_toggle={ctx.link().callback(|_| Msg::Toggled)}
+                        mode={TableMode::Default}
+                        {row_event}
+                        {header}
+                        {model}
                     />
-                    <ActionGroup>
-                     <Button
+                </Saving>
+                <SaveActions
+                    can_save={modified}
+                    saving={self.saving}
+                    on_save={save_callback}
+                >
+                    <Button
                         label="Panel hinzufügen"
                         variant={ButtonVariant::Secondary}
+                        disabled={self.saving}
                         onclick={create_panel_callback}
-                     />
-                     <Button
-                        label="Speichern"
-                        variant={ButtonVariant::Primary}
-                        onclick={save_callback}
-                        disabled={!modified}
-                     />
-                 </ActionGroup>
+                    />
+                </SaveActions>
                 </>
             }
         })

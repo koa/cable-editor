@@ -122,7 +122,11 @@ und was das Backend liefert, steht in `fehlermeldungen.md`, der Aufbau des Bread
   - Editor für eine Arbeitsansicht (Kabel, Panels, Ports, Fasern, Loops): bleibt auf der Seite
     und lädt die gespeicherten Daten neu.
 - **Speichern-Knopf:** aktiv nur, wenn es Änderungen gibt und sie gültig sind; ohne Rolle für
-  die Änderung gibt es ihn nicht (Seite schreibgeschützt).
+  die Änderung gibt es ihn nicht (Seite schreibgeschützt). Ein Editor zeigt ihn unter seinem
+  Inhalt als `SaveActions` (`components/save_actions.rs`): „Speichern“ zuerst, dann seine
+  anderen Aktionen („Port hinzufügen“, „Löschen“). Beim Speichern zeigt der Knopf den
+  Fortschritt, der Inhalt bleibt stehen und ist in einem `Saving` gesperrt; er wird nicht durch
+  einen Spinner ersetzt.
 - **Löschen:** ein gespeichertes Objekt wird immer erst nach Rückfrage gelöscht
   (`confirm_delete`, `ask_delete`). Was ein Editor nur im Speicher entfernt, fragt nicht, ist
   aber als „nicht gespeichert“ sichtbar, solange „Speichern“ fehlt.

@@ -1,6 +1,7 @@
 use crate::components::icon_button::IconButton;
 use crate::components::load::Load;
 use crate::components::page_layout::{PageLayout, object_title};
+use crate::components::save_actions::{SaveActions, Saving};
 use crate::components::select::Select;
 use crate::components::table::ListTable;
 use crate::components::unsaved::Unsaved;
@@ -13,8 +14,8 @@ use crate::{
     util::{get_credentials, toast_error, toast_success},
 };
 use patternfly_yew::prelude::{
-    ActionGroup, Button, ButtonVariant, Cell, CellContext, Icon, Panel, PanelMain, PanelMainBody,
-    Spinner, TableColumn, TableEntryRenderer, TableHeader, TextInput, ToggleGroup, ToggleGroupItem,
+    Button, ButtonVariant, Cell, CellContext, Icon, Panel, PanelMain, PanelMainBody, TableColumn,
+    TableEntryRenderer, TableHeader, TextInput, ToggleGroup, ToggleGroupItem,
 };
 use std::rc::Rc;
 use yew::{
@@ -415,9 +416,6 @@ impl Component for PortEditor {
 
 impl PortEditor {
     fn view_content(&self, ctx: &Context<Self>) -> Html {
-        if self.saving {
-            return html!(<Spinner />);
-        }
         self.stored.view(|stored| self.view_ports(ctx, stored))
     }
 
@@ -479,15 +477,20 @@ impl PortEditor {
                 <PanelMain>
                     <PanelMainBody>
                         {error}
-                        <ActionGroup>
-                            <Button label="Port hinzufügen" variant={ButtonVariant::Secondary} onclick={ctx.link().callback(|_| Msg::AddPort)} />
-                            <Button label="Speichern" variant={ButtonVariant::Primary} onclick={ctx.link().callback(|_| Msg::Save)} disabled={self.ports == stored.ports} />
-                        </ActionGroup>
-                        <ListTable<Columns, PortRow>
-                            {header}
-                            rows={Rc::new(rows)}
-                            empty="Das Panel hat keine Ports."
-                        />
+                        <Saving saving={self.saving}>
+                            <ListTable<Columns, PortRow>
+                                {header}
+                                rows={Rc::new(rows)}
+                                empty="Das Panel hat keine Ports."
+                            />
+                        </Saving>
+                        <SaveActions
+                            can_save={self.ports != stored.ports}
+                            saving={self.saving}
+                            on_save={ctx.link().callback(|()| Msg::Save)}
+                        >
+                            <Button label="Port hinzufügen" variant={ButtonVariant::Secondary} disabled={self.saving} onclick={ctx.link().callback(|_| Msg::AddPort)} />
+                        </SaveActions>
                     </PanelMainBody>
                 </PanelMain>
             </Panel>

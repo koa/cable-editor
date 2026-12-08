@@ -1,6 +1,7 @@
 use crate::components::icon_button::IconButton;
 use crate::components::load::Load;
 use crate::components::page_layout::{PageLayout, object_title};
+use crate::components::save_actions::{SaveActions, Saving};
 use crate::components::unsaved::Unsaved;
 use crate::graphql::authenticated::{CableId, CableSize};
 use crate::{
@@ -22,9 +23,8 @@ use crate::components::select::Select;
 use crate::graphql::authenticated::connections::{FiberOwnEnd, PortUsageUpdateAction, UsedEndPort};
 use itertools::Itertools;
 use patternfly_yew::prelude::{
-    ActionGroup, Alert, AlertType, Button, ButtonVariant, Cell, CellContext, FormGroup, Grid,
-    GridItem, Icon, Panel, PanelMain, PanelMainBody, Spinner, TableColumn, TableEntryRenderer,
-    TableHeader,
+    Alert, AlertType, Button, ButtonVariant, Cell, CellContext, FormGroup, Grid, GridItem, Icon,
+    Panel, PanelMain, PanelMainBody, TableColumn, TableEntryRenderer, TableHeader,
 };
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -495,10 +495,6 @@ impl Component for LoopPortEditor {
 
 impl LoopPortEditor {
     fn view_content(&self, ctx: &Context<Self>) -> Html {
-        if self.saving {
-            self.unsaved.set(false);
-            return html!(<Spinner />);
-        }
         if self.current_situation.loaded().is_none() {
             self.unsaved.set(false);
         }
@@ -507,7 +503,7 @@ impl LoopPortEditor {
 
     fn view_form(&self, ctx: &Context<Self>) -> Html {
         let unmodified = self.calculate_current_states(ctx.props().panel_id) == self.fiber_states;
-        self.unsaved.set(!unmodified);
+        self.unsaved.set(!unmodified && !self.saving);
 
         html! {
             <Panel>
@@ -518,13 +514,16 @@ impl LoopPortEditor {
                             { render_active_pair(cable_a, cable_b) }
 
                             // The fibers, once both cables are chosen
-                            <div class="pf-v6-u-mt-lg">
-                                { self.render_fiber_table(ctx) }
-                            </div>
-                            // class="pf-v6-u-mt-md"
-                            <ActionGroup>
-                                <Button label="Speichern" disabled={unmodified} variant={ButtonVariant::Primary} onclick={ctx.link().callback(|_| Msg::Save)} />
-                            </ActionGroup>
+                            <Saving saving={self.saving}>
+                                <div class="pf-v6-u-mt-lg">
+                                    { self.render_fiber_table(ctx) }
+                                </div>
+                            </Saving>
+                            <SaveActions
+                                can_save={!unmodified}
+                                saving={self.saving}
+                                on_save={ctx.link().callback(|()| Msg::Save)}
+                            />
                         } else {
                             { self.render_cable_selection(ctx) }
                         }

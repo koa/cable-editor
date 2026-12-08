@@ -2,6 +2,7 @@ use crate::components::icon_button::IconButton;
 use crate::components::load::Load;
 use crate::components::menu::popup::{MenuActionItem, MenuGroup, PopupMenu};
 use crate::components::page_layout::{PageLayout, object_title};
+use crate::components::save_actions::{SaveActions, Saving};
 use crate::components::select::Select;
 use crate::components::unsaved::Unsaved;
 use crate::{
@@ -25,7 +26,7 @@ use cable_editor_common::ObjectKind;
 use itertools::Itertools;
 use patternfly_yew::prelude::{
     Alert, AlertType, Button, ButtonVariant, Cell, CellContext, Icon, Panel, PanelMain,
-    PanelMainBody, SelectItemRenderer, Spinner, TableColumn, TableEntryRenderer, TableHeader,
+    PanelMainBody, SelectItemRenderer, TableColumn, TableEntryRenderer, TableHeader,
 };
 use std::{
     collections::{BTreeMap, HashSet},
@@ -333,9 +334,6 @@ impl Component for AttachFiber {
 
 impl AttachFiber {
     fn view_content(&self, ctx: &Context<Self>) -> Html {
-        if self.saving {
-            return html!(<Spinner />);
-        }
         self.current_situation.view(|_| self.view_form(ctx))
     }
 
@@ -353,18 +351,16 @@ impl AttachFiber {
                             <Alert title={err.clone()} r#type={AlertType::Warning} inline=true />
                         }) }
 
-                        <div class="pf-v6-u-mt-lg">
-                            { self.render_port_table(ctx) }
-                        </div>
-
-                        <div class="pf-v6-u-mt-md">
-                            <Button
-                                label="Speichern"
-                                variant={ButtonVariant::Primary}
-                                disabled={!can_save}
-                                onclick={ctx.link().callback(|_| Msg::Save)}
-                            />
-                        </div>
+                        <Saving saving={self.saving}>
+                            <div class="pf-v6-u-mt-lg">
+                                { self.render_port_table(ctx) }
+                            </div>
+                        </Saving>
+                        <SaveActions
+                            {can_save}
+                            saving={self.saving}
+                            on_save={ctx.link().callback(|()| Msg::Save)}
+                        />
                     </PanelMainBody>
                 </PanelMain>
             </Panel>
