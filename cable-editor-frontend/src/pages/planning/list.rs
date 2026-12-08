@@ -93,7 +93,7 @@ impl ListOfPlannings {
                 </TableHeader<Columns>>
             };
 
-            let create_button = get_backdrop(ctx.link())
+            let actions = get_backdrop(ctx.link())
                 .filter(|_| get_role(ctx.link()) >= Role::Planner)
                 .map(|bd| {
                     let scope = ctx.link().clone();
@@ -125,14 +125,12 @@ impl ListOfPlannings {
                     html!(<Button label="Neue Planung" variant={ButtonVariant::Primary} {onclick}/>)
                 });
             html! {
-                <>
                 <ListTable<Columns, PlanListEntry>
                     {header}
                     rows={data.clone()}
                     empty="Keine Planungen."
+                    {actions}
                 />
-                {create_button}
-                </>
             }
         })
     }

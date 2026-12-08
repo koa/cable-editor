@@ -2,13 +2,15 @@ use crate::components::menu::popup::{MenuGroup, PopupMenu};
 use patternfly_yew::{
     ouia,
     prelude::{
-        Caption, Cell, CellContext, ComposableTable, Icon, MenuToggleVariant, Ouia,
-        OuiaComponentType, OuiaSafe, TableBody, TableData, TableEntryRenderer, TableGridMode,
-        TableHeader, TableMode, TableRow,
+        Caption, Cell, CellContext, ComposableTable, Icon, MenuToggleVariant, Order, Ouia,
+        OuiaComponentType, OuiaSafe, TableBody, TableColumn, TableData, TableEntryRenderer,
+        TableGridMode, TableHeader, TableHeaderSortBy, TableMode, TableRow, Toolbar,
+        ToolbarContent, ToolbarItem,
     },
 };
 use std::{
     cell::RefCell,
+    cmp::Ordering,
     collections::{HashMap, HashSet},
     hash::Hash,
     marker::PhantomData,
@@ -16,8 +18,8 @@ use std::{
 };
 use web_sys::MouseEvent;
 use yew::{
-    AttrValue, Callback, Classes, Component, Context, Html, Properties, classes,
-    function_component, html, virtual_dom::VChild,
+    AttrValue, Callback, ChildrenWithProps, Classes, Component, Context, Html, Properties, classes,
+    function_component, html, use_memo, use_state, virtual_dom::VChild,
 };
 
 #[derive(Properties)]
@@ -43,6 +45,10 @@ where
     pub caption: Option<AttrValue>,
     #[prop_or_default]
     pub onrowclick: Option<Callback<R>>,
+    /// What can be done with the list, e.g. a `PlanButton` „Neuer Schacht“: in a toolbar above
+    /// it, also without rows
+    #[prop_or_default]
+    pub actions: Option<Html>,
 }
 
 impl<C, R> PartialEq for ListTableProps<C, R>
@@ -59,6 +65,7 @@ where
             && self.class == other.class
             && self.caption == other.caption
             && self.onrowclick == other.onrowclick
+            && self.actions == other.actions
     }
 }
 
@@ -71,8 +78,22 @@ where
     C: Clone + Eq + 'static,
     R: TableEntryRenderer<C> + Clone + 'static,
 {
+    let actions = props.actions.as_ref().map(|actions| {
+        html! {
+            <Toolbar>
+                <ToolbarContent>
+                    <ToolbarItem>{actions.clone()}</ToolbarItem>
+                </ToolbarContent>
+            </Toolbar>
+        }
+    });
     if props.rows.is_empty() {
-        return html!(<p class="pf-v6-u-text-color-subtle">{props.empty.clone()}</p>);
+        return html! {
+            <>
+                {actions}
+                <p class="pf-v6-u-text-color-subtle">{props.empty.clone()}</p>
+            </>
+        };
     }
     let columns = &props.header.props.children;
     let rows = props.rows.iter().map(|row| {
@@ -108,6 +129,8 @@ where
         (Some(TableGridMode::Medium), props.class.clone())
     };
     html! {
+        <>
+        {actions}
         <ComposableTable mode={TableMode::Compact} {grid} {class}>
             if let Some(caption) = &props.caption {
                 <Caption>{caption.clone()}</Caption>
@@ -116,7 +139,84 @@ where
             <TableHeader<C> hide_actions=true ..(*props.header.props).clone() />
             <TableBody>{for rows}</TableBody>
         </ComposableTable>
+        </>
     }
+}
+
+/// Rows of a `SortedListTable`: how two of them compare in a column.
+pub trait SortableRow<C> {
+    /// Whether the table can be sorted by `column` (not e.g. by an icon or the actions)
+    fn sortable(column: &C) -> bool {
+        let _ = column;
+        true
+    }
+
+    /// Ascending; names as people read them (`Ord` of the text), numbers by value
+    fn compare(&self, other: &Self, column: &C) -> Ordering;
+}
+
+/// The rows a page gave, the same as long as they are the same `Rc` (rows need no `PartialEq`).
+struct SameRows<R>(Rc<Vec<R>>);
+
+impl<R> PartialEq for SameRows<R> {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+/// A `ListTable` sorted by a click on a column's header, as stored until then.
+#[function_component(SortedListTable)]
+pub fn sorted_list_table<C, R>(props: &ListTableProps<C, R>) -> Html
+where
+    C: Clone + Eq + 'static,
+    R: TableEntryRenderer<C> + SortableRow<C> + Clone + 'static,
+{
+    let sort = use_state(|| None::<TableHeaderSortBy<C>>);
+    let rows = use_memo(
+        ((*sort).clone(), SameRows(props.rows.clone())),
+        |(sort, SameRows(rows))| match sort {
+            None => rows.clone(),
+            Some(sort) => {
+                let mut sorted = (**rows).clone();
+                sorted.sort_by(|a, b| {
+                    let ordering = a.compare(b, &sort.index);
+                    if sort.order == Order::Descending {
+                        ordering.reverse()
+                    } else {
+                        ordering
+                    }
+                });
+                Rc::new(sorted)
+            }
+        },
+    );
+    let onsort = {
+        let sort = sort.clone();
+        Callback::from(move |by: TableHeaderSortBy<C>| sort.set(Some(by)))
+    };
+    let columns = props.header.props.children.iter().map(|column| {
+        let mut column_props = (*column.props).clone();
+        if R::sortable(&column_props.index) {
+            column_props.sortby = (*sort).clone();
+            column_props.onsort = Some(onsort.clone());
+        }
+        VChild::<TableColumn<C>>::new(column_props, None)
+    });
+    let mut header_props = (*props.header.props).clone();
+    header_props.children = ChildrenWithProps::new(columns.collect());
+    let header = VChild::<TableHeader<C>>::new(header_props, None);
+    let props = ListTableProps {
+        header,
+        rows: (*rows).clone(),
+        empty: props.empty.clone(),
+        printable: props.printable,
+        row_class: props.row_class.clone(),
+        class: props.class.clone(),
+        caption: props.caption.clone(),
+        onrowclick: props.onrowclick.clone(),
+        actions: props.actions.clone(),
+    };
+    html!(<ListTable<C, R> ..props/>)
 }
 
 #[derive(PartialEq, Default)]

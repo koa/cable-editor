@@ -160,6 +160,11 @@ und was das Backend liefert, steht in `fehlermeldungen.md`, der Aufbau des Bread
   Bildschirm eines Handys zu Blöcken. Eine Zeile kann eine Klasse tragen (`row_class`, z. B.
   geändert in der Planung). Eine Tabelle von Hand (`<table>`, `Table`, `ComposableTable`)
   braucht einen Grund (`konventionen:ignore`).
+- **Listen:** eine Liste von Objekten (Schächte, Trassen, Kabel, Schachttypen, Eigentümer) ist
+  ein `SortedListTable`: ein Klick auf die Spaltenüberschrift sortiert, die Zeilen sagen mit
+  `SortableRow`, wie sie sich je Spalte vergleichen (Namen wie angezeigt, Zahlen nach Wert;
+  Symbole und Aktionen nicht). Was man mit der Liste tun kann („Neuer Schacht“, „Neue
+  Planung“) steht in `actions`, in einer Toolbar über der Tabelle, auch ohne Zeilen.
 - **Aktionen einer Zeile:** in der letzten Spalte ohne Überschrift. Handgriffe eines Editors
   (verschieben, entfernen) sind Symbolknöpfe nebeneinander, Aktionen mit Text ab zwei ein Menü
   (`PopupMenu`), eine einzelne ein Knopf.
@@ -183,7 +188,7 @@ noch nicht eingeschalteten Prüfungen einzeln. Drei Ebenen, von der strengsten z
 | Ebene | Werkzeug | Prüft |
 | --- | --- | --- |
 | Compiler | `cargo clippy -p cable-editor-frontend --target wasm32-unknown-unknown` (`cable-editor-frontend/clippy.toml`, `[lints.clippy]`) | keine Browser-Dialoge (`alert`, `confirm`, `prompt`), kein `log::error!` (Fehler gehören in die Oberfläche), keine Panics (`unwrap`, `expect`, `panic!`), kein rohes `Link` des Routers |
-| Quelltext | `local/konventionen/static.mjs` | Beschriftungen (Abschnitt 1), Fehler als `FrontendError` und Toast-Titel (4), Symbolknöpfe als `IconButton`, „Seite drucken“ nur an einer Stelle, `PlanLink` statt `Link<AppRoute>` und `PlanButton` statt Knopf-Klassen auf einem Link (3), Dialoge nur aus `dialog.rs` (1, 5), Tabellen als `ListTable`, Komponenten statt Klassen von PatternFly, keine Klassen, die es in PatternFly 6 nicht gibt (6) |
+| Quelltext | `local/konventionen/static.mjs` | Beschriftungen (Abschnitt 1), Fehler als `FrontendError` und Toast-Titel (4), Symbolknöpfe als `IconButton`, „Seite drucken“ nur an einer Stelle, `PlanLink` statt `Link<AppRoute>` und `PlanButton` statt Knopf-Klassen auf einem Link (3), Dialoge nur aus `dialog.rs` (1, 5), Sortieren nur in `SortedListTable` (6), Tabellen als `ListTable`, Komponenten statt Klassen von PatternFly, keine Klassen, die es in PatternFly 6 nicht gibt (6) |
 | Browser | `local/konventionen/pages.mjs` (Playwright gegen den Mock) | Verlassen einer Seite mit Änderungen (Link, „Zurück“, Fenster schliessen), jede Route als Handy und Desktop: keine Konsolenfehler, kein waagerechter Überlauf, genau eine sichtbare `h1`, höchstens ein aktiver Eintrag je Breadcrumb-Menü, „Keine Berechtigung“ ohne die nötige Rolle, jeder Knopf und Link hat einen Namen |
 
 - Eine Prüfung mit „ausstehend“ gehört zu einem Umsetzungsschritt, der noch fehlt; der Commit

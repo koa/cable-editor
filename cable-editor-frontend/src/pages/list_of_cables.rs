@@ -4,7 +4,7 @@ use crate::{
         links::{CableLink, SchachtLink},
         page_layout::PageLayout,
         plan_link::PlanButton,
-        table::ListTable,
+        table::{SortableRow, SortedListTable},
     },
     error::FrontendError,
     graphql::authenticated::{
@@ -15,8 +15,7 @@ use crate::{
     util::{get_credentials, get_role},
 };
 use patternfly_yew::prelude::{
-    ButtonVariant, Cell, CellContext, Order, TableColumn, TableEntryRenderer, TableHeader,
-    TableHeaderSortBy,
+    ButtonVariant, Cell, CellContext, TableColumn, TableEntryRenderer, TableHeader,
 };
 use std::{cmp::Ordering, rc::Rc};
 use yew::{
@@ -67,16 +66,43 @@ impl TableEntryRenderer<Columns> for CableListEntry {
     }
 }
 
+impl SortableRow<Columns> for CableListEntry {
+    fn compare(&self, other: &Self, column: &Columns) -> Ordering {
+        // The Schächte by name, as shown
+        let near = |cable: &Self| {
+            cable
+                .path
+                .as_ref()
+                .map(|path| path.near_schacht.name.clone())
+        };
+        let far = |cable: &Self| {
+            cable
+                .path
+                .as_ref()
+                .map(|path| path.far_schacht.name.clone())
+        };
+        match column {
+            Columns::Name => self.name.cmp(&other.name),
+            Columns::Fibers => (self.fiber_count * self.bundle_count)
+                .cmp(&(other.fiber_count * other.bundle_count)),
+            Columns::Length => self
+                .length
+                .partial_cmp(&other.length)
+                .unwrap_or(Ordering::Equal),
+            Columns::SchachtA => near(self).cmp(&near(other)),
+            Columns::SchachtZ => far(self).cmp(&far(other)),
+        }
+    }
+}
+
 pub struct ListOfCables {
     /// `None` while loading
     cables: Load<Rc<Vec<CableListEntry>>>,
-    sort: Option<TableHeaderSortBy<Columns>>,
 }
 
 pub enum Msg {
     Fetch,
     Loaded(Result<Box<[CableListEntry]>, FrontendError>),
-    Sort(TableHeaderSortBy<Columns>),
 }
 
 impl Component for ListOfCables {
@@ -87,7 +113,6 @@ impl Component for ListOfCables {
         ctx.link().send_message(Msg::Fetch);
         Self {
             cables: Load::Pending,
-            sort: None,
         }
     }
 
@@ -104,12 +129,6 @@ impl Component for ListOfCables {
             }
             Msg::Loaded(cables) => {
                 self.cables = Load::from(cables.map(|cables| Rc::new(cables.into_vec())));
-                self.sort_cables();
-                true
-            }
-            Msg::Sort(sort) => {
-                self.sort = Some(sort);
-                self.sort_cables();
                 true
             }
         }
@@ -122,62 +141,26 @@ impl Component for ListOfCables {
 }
 
 impl ListOfCables {
-    fn sort_cables(&mut self) {
-        let (Some(sort), Load::Loaded(cables)) = (&self.sort, &mut self.cables) else {
-            return;
-        };
-        Rc::make_mut(cables).sort_by(|a, b| {
-            let ordering = match sort.index {
-                Columns::Name => a.name.cmp(&b.name),
-                Columns::Fibers => {
-                    (a.fiber_count * a.bundle_count).cmp(&(b.fiber_count * b.bundle_count))
-                }
-                Columns::Length => a.length.partial_cmp(&b.length).unwrap_or(Ordering::Equal),
-                Columns::SchachtA => a
-                    .path
-                    .as_ref()
-                    .map(|sch| sch.near_schacht.id)
-                    .cmp(&b.path.as_ref().map(|sch| sch.near_schacht.id)),
-                Columns::SchachtZ => a
-                    .path
-                    .as_ref()
-                    .map(|sch| sch.far_schacht.id)
-                    .cmp(&b.path.as_ref().map(|sch| sch.far_schacht.id)),
-            };
-            if sort.order == Order::Descending {
-                ordering.reverse()
-            } else {
-                ordering
-            }
-        });
-    }
-
     fn view_cables(&self, ctx: &Context<Self>, cables: &Rc<Vec<CableListEntry>>) -> Html {
-        let onsort = ctx.link().callback(Msg::Sort);
-        let sortby = self.sort;
         let header = html_nested! {
             <TableHeader<Columns>>
-                <TableColumn<Columns> label="Name" index={Columns::Name} onsort={onsort.clone()} {sortby}/>
-                <TableColumn<Columns> label="Fasern" index={Columns::Fibers} onsort={onsort.clone()} {sortby}/>
-                <TableColumn<Columns> label="Streckenlänge" index={Columns::Length} onsort={onsort.clone()} {sortby}/>
-                <TableColumn<Columns> label="Von" index={Columns::SchachtA} onsort={onsort.clone()} {sortby}/>
-                <TableColumn<Columns> label="Bis" index={Columns::SchachtZ} {onsort} {sortby}/>
+                <TableColumn<Columns> label="Name" index={Columns::Name}/>
+                <TableColumn<Columns> label="Fasern" index={Columns::Fibers}/>
+                <TableColumn<Columns> label="Streckenlänge" index={Columns::Length}/>
+                <TableColumn<Columns> label="Von" index={Columns::SchachtA}/>
+                <TableColumn<Columns> label="Bis" index={Columns::SchachtZ}/>
             </TableHeader<Columns>>
         };
+        let actions = (get_role(ctx.link()) >= Role::Planner).then(|| html! {
+            <PlanButton to={PlanView::map_selecting(MapSelection::NewCable)} label="Neues Kabel" variant={ButtonVariant::Primary}/>
+        });
         html! {
-            <>
-                <ListTable<Columns, CableListEntry>
-                    {header}
-                    rows={cables.clone()}
-                    empty="Keine Kabel."
-                />
-                if get_role(ctx.link()) >= Role::Planner {
-                    // Not stretched to the width of the page's content
-                    <div>
-                        <PlanButton to={PlanView::map_selecting(MapSelection::NewCable)} label="Neues Kabel" variant={ButtonVariant::Primary}/>
-                    </div>
-                }
-            </>
+            <SortedListTable<Columns, CableListEntry>
+                {header}
+                rows={cables.clone()}
+                empty="Keine Kabel."
+                {actions}
+            />
         }
     }
 }

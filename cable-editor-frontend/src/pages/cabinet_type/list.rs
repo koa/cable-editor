@@ -5,7 +5,7 @@ use crate::{
     components::{
         page_layout::PageLayout,
         plan_link::{PlanButton, PlanLink},
-        table::ListTable,
+        table::{SortableRow, SortedListTable},
     },
     error::FrontendError,
     graphql::authenticated::{
@@ -18,7 +18,7 @@ use crate::{
 use patternfly_yew::prelude::{
     ButtonVariant, Cell, CellContext, TableColumn, TableEntryRenderer, TableHeader,
 };
-use std::rc::Rc;
+use std::{cmp::Ordering, rc::Rc};
 use uuid::Uuid;
 use yew::{
     Component, Context, Html, html, html::IntoPropValue, html_nested, platform::spawn_local,
@@ -48,6 +48,26 @@ impl TableEntryRenderer<Columns> for SchachtTypEntry {
                 None => html!("–"),
             }),
             Columns::Schaechte => Cell::new(self.schacht_count.into_prop_value()),
+        }
+    }
+}
+
+impl SortableRow<Columns> for SchachtTypEntry {
+    fn sortable(column: &Columns) -> bool {
+        *column != Columns::Icon
+    }
+
+    fn compare(&self, other: &Self, column: &Columns) -> Ordering {
+        match column {
+            Columns::Icon => Ordering::Equal,
+            Columns::Name => self.title().cmp(other.title()),
+            Columns::Objektart => self
+                .lkmap_objektart
+                .title()
+                .cmp(other.lkmap_objektart.title()),
+            Columns::Dimensions => (self.dimension1_mm, self.dimension2_mm)
+                .cmp(&(other.dimension1_mm, other.dimension2_mm)),
+            Columns::Schaechte => self.schacht_count.cmp(&other.schacht_count),
         }
     }
 }
@@ -97,19 +117,16 @@ impl Component for ListOfCabinetTypes {
                         <TableColumn<Columns> label="Schächte" index={Columns::Schaechte}/>
                     </TableHeader<Columns>>
                 };
+                let actions = (get_role(ctx.link()) >= Role::Admin).then(|| html! {
+                    <PlanButton to={PlanView::NewCabinetType { id: Uuid::new_v4() }} label="Neuer Schachttyp" variant={ButtonVariant::Primary}/>
+                });
                 html! {
-                    <>
-                        <ListTable<Columns, SchachtTypEntry>
-                            {header}
-                            rows={types.clone()}
-                            empty="Keine Schachttypen."
-                        />
-                        if get_role(ctx.link()) >= Role::Admin {
-                            <div>
-                                <PlanButton to={PlanView::NewCabinetType { id: Uuid::new_v4() }} label="Neuer Schachttyp" variant={ButtonVariant::Primary}/>
-                            </div>
-                        }
-                    </>
+                    <SortedListTable<Columns, SchachtTypEntry>
+                        {header}
+                        rows={types.clone()}
+                        empty="Keine Schachttypen."
+                        {actions}
+                    />
                 }
         });
         html!(<PageLayout title="Schachttypen">{content}</PageLayout>)

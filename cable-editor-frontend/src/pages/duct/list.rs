@@ -4,7 +4,7 @@ use crate::{
         links::{DuctLink, OwnerLink, SchachtLink},
         page_layout::PageLayout,
         plan_link::PlanButton,
-        table::ListTable,
+        table::{SortableRow, SortedListTable},
     },
     error::FrontendError,
     graphql::authenticated::{
@@ -15,8 +15,7 @@ use crate::{
     util::{get_credentials, get_role},
 };
 use patternfly_yew::prelude::{
-    ButtonVariant, Cell, CellContext, Order, TableColumn, TableEntryRenderer, TableHeader,
-    TableHeaderSortBy,
+    ButtonVariant, Cell, CellContext, TableColumn, TableEntryRenderer, TableHeader,
 };
 use std::{cmp::Ordering, rc::Rc};
 use yew::{
@@ -59,16 +58,31 @@ impl TableEntryRenderer<Columns> for DuctListEntry {
     }
 }
 
+impl SortableRow<Columns> for DuctListEntry {
+    fn compare(&self, other: &Self, column: &Columns) -> Ordering {
+        match column {
+            Columns::Name => self.title().cmp(&other.title()),
+            Columns::SchachtA => self.schacht_a.name.cmp(&other.schacht_a.name),
+            Columns::SchachtZ => self.schacht_z.name.cmp(&other.schacht_z.name),
+            Columns::Length => self
+                .length
+                .partial_cmp(&other.length)
+                .unwrap_or(Ordering::Equal),
+            Columns::Cables => self.cables.len().cmp(&other.cables.len()),
+            Columns::Owner => self.owner.name.cmp(&other.owner.name),
+            Columns::Lk => self.leitungskataster.cmp(&other.leitungskataster),
+        }
+    }
+}
+
 /// All ducts, each linked to its page.
 pub struct ListOfDucts {
     /// `None` while loading
     ducts: Load<Rc<Vec<DuctListEntry>>>,
-    sort: Option<TableHeaderSortBy<Columns>>,
 }
 
 pub enum Msg {
     Loaded(Result<Box<[DuctListEntry]>, FrontendError>),
-    Sort(TableHeaderSortBy<Columns>),
 }
 
 impl Component for ListOfDucts {
@@ -83,7 +97,6 @@ impl Component for ListOfDucts {
         });
         Self {
             ducts: Load::Pending,
-            sort: None,
         }
     }
 
@@ -91,11 +104,6 @@ impl Component for ListOfDucts {
         match msg {
             Msg::Loaded(ducts) => {
                 self.ducts = Load::from(ducts.map(|ducts| Rc::new(ducts.into_vec())));
-                self.sort_ducts();
-            }
-            Msg::Sort(sort) => {
-                self.sort = Some(sort);
-                self.sort_ducts();
             }
         }
         true
@@ -108,56 +116,28 @@ impl Component for ListOfDucts {
 }
 
 impl ListOfDucts {
-    fn sort_ducts(&mut self) {
-        let (Some(sort), Load::Loaded(ducts)) = (&self.sort, &mut self.ducts) else {
-            return;
-        };
-        Rc::make_mut(ducts).sort_by(|a, b| {
-            let ordering = match sort.index {
-                Columns::Name => a.title().cmp(&b.title()),
-                Columns::SchachtA => a.schacht_a.name.cmp(&b.schacht_a.name),
-                Columns::SchachtZ => a.schacht_z.name.cmp(&b.schacht_z.name),
-                Columns::Length => a.length.partial_cmp(&b.length).unwrap_or(Ordering::Equal),
-                Columns::Cables => a.cables.len().cmp(&b.cables.len()),
-                Columns::Owner => a.owner.name.cmp(&b.owner.name),
-                Columns::Lk => a.leitungskataster.cmp(&b.leitungskataster),
-            };
-            if sort.order == Order::Descending {
-                ordering.reverse()
-            } else {
-                ordering
-            }
-        });
-    }
-
     fn view_ducts(&self, ctx: &Context<Self>, ducts: &Rc<Vec<DuctListEntry>>) -> Html {
-        let onsort = ctx.link().callback(Msg::Sort);
-        let sortby = self.sort;
         let header = html_nested! {
             <TableHeader<Columns>>
-                <TableColumn<Columns> label="Name" index={Columns::Name} onsort={onsort.clone()} {sortby}/>
-                <TableColumn<Columns> label="Von" index={Columns::SchachtA} onsort={onsort.clone()} {sortby}/>
-                <TableColumn<Columns> label="Bis" index={Columns::SchachtZ} onsort={onsort.clone()} {sortby}/>
-                <TableColumn<Columns> label="Länge" index={Columns::Length} onsort={onsort.clone()} {sortby}/>
-                <TableColumn<Columns> label="Kabel" index={Columns::Cables} onsort={onsort.clone()} {sortby}/>
-                <TableColumn<Columns> label="Eigentümer" index={Columns::Owner} onsort={onsort.clone()} {sortby}/>
-                <TableColumn<Columns> label="LK" index={Columns::Lk} {onsort} {sortby}/>
+                <TableColumn<Columns> label="Name" index={Columns::Name}/>
+                <TableColumn<Columns> label="Von" index={Columns::SchachtA}/>
+                <TableColumn<Columns> label="Bis" index={Columns::SchachtZ}/>
+                <TableColumn<Columns> label="Länge" index={Columns::Length}/>
+                <TableColumn<Columns> label="Kabel" index={Columns::Cables}/>
+                <TableColumn<Columns> label="Eigentümer" index={Columns::Owner}/>
+                <TableColumn<Columns> label="LK" index={Columns::Lk}/>
             </TableHeader<Columns>>
         };
+        let actions = (get_role(ctx.link()) >= Role::Planner).then(|| html! {
+            <PlanButton to={PlanView::map_selecting(MapSelection::NewDuct)} label="Neue Trasse" variant={ButtonVariant::Primary}/>
+        });
         html! {
-            <>
-                <ListTable<Columns, DuctListEntry>
-                    {header}
-                    rows={ducts.clone()}
-                    empty="Keine Trassen."
-                />
-                if get_role(ctx.link()) >= Role::Planner {
-                    // Not stretched to the width of the page's content
-                    <div>
-                        <PlanButton to={PlanView::map_selecting(MapSelection::NewDuct)} label="Neue Trasse" variant={ButtonVariant::Primary}/>
-                    </div>
-                }
-            </>
+            <SortedListTable<Columns, DuctListEntry>
+                {header}
+                rows={ducts.clone()}
+                empty="Keine Trassen."
+                {actions}
+            />
         }
     }
 }

@@ -207,6 +207,11 @@ const rules = [
     find: (f) => (f.rel === path.join('components', 'dialog.rs') ? [] : grep(f, /<Modal\b/).map((line) => ({ line }))),
   },
   {
+    id: 'sortieren-in-tabelle',
+    message: 'Sortieren macht SortedListTable (components/table.rs) mit SortableRow, nicht die Seite mit onsort, Abschnitt 6',
+    find: (f) => (f.rel === path.join('components', 'table.rs') ? [] : grep(f, /\bonsort=/).map((line) => ({ line }))),
+  },
+  {
     id: 'tabelle-listtable',
     message: 'Tabellen als ListTable (components/table.rs) bauen, Abschnitt 6',
     find: (f) => (f.rel === path.join('components', 'table.rs') ? [] : grep(f, /<Table<|<ComposableTable\b|<table\b/).map((line) => ({ line }))),

@@ -8,7 +8,7 @@ use crate::{
         dialog::ask_delete,
         menu::popup::{MenuActionItem, MenuGroup, PopupMenu},
         page_layout::PageLayout,
-        table::ListTable,
+        table::{SortableRow, SortedListTable},
     },
     error::FrontendError,
     graphql::authenticated::{
@@ -24,7 +24,7 @@ use patternfly_yew::prelude::{
     Backdrop, Button, ButtonVariant, Cell, CellContext, Checkbox, CheckboxState, Color, FormGroup,
     Icon, Label, MenuToggleVariant, TableColumn, TableEntryRenderer, TableHeader, TextInput,
 };
-use std::rc::Rc;
+use std::{cmp::Ordering, rc::Rc};
 use yew::{
     Callback, Component, Context, Html, Properties, html, html::IntoPropValue, html_nested,
     platform::spawn_local,
@@ -83,6 +83,23 @@ impl TableEntryRenderer<Columns> for OwnerRow {
                 html!(owner.duct_count)
             }),
             Columns::Actions => Cell::new(self.view_actions()),
+        }
+    }
+}
+
+impl SortableRow<Columns> for OwnerRow {
+    fn sortable(column: &Columns) -> bool {
+        *column != Columns::Actions
+    }
+
+    fn compare(&self, other: &Self, column: &Columns) -> Ordering {
+        let (a, b) = (&self.owner, &other.owner);
+        match column {
+            Columns::Name => a.name.cmp(&b.name),
+            Columns::LkName => a.lk_name.cmp(&b.lk_name),
+            Columns::Schaechte => a.schacht_count.cmp(&b.schacht_count),
+            Columns::Ducts => a.duct_count.cmp(&b.duct_count),
+            Columns::Actions => Ordering::Equal,
         }
     }
 }
@@ -265,24 +282,22 @@ impl ListOfOwners {
                 <TableColumn<Columns> index={Columns::Actions}/>
             </TableHeader<Columns>>
         };
-        html! {
-            <>
-                <ListTable<Columns, OwnerRow>
-                    {header}
-                    rows={owners.clone()}
-                    empty="Keine Eigentümer."
+        let actions = is_admin.then(|| {
+            html! {
+                <Button
+                    label="Neuer Eigentümer"
+                    variant={ButtonVariant::Primary}
+                    onclick={ctx.link().callback(|_| Msg::New)}
                 />
-                if is_admin {
-                    // Not stretched to the width of the page's content
-                    <div>
-                        <Button
-                            label="Neuer Eigentümer"
-                            variant={ButtonVariant::Primary}
-                            onclick={ctx.link().callback(|_| Msg::New)}
-                        />
-                    </div>
-                }
-            </>
+            }
+        });
+        html! {
+            <SortedListTable<Columns, OwnerRow>
+                {header}
+                rows={owners.clone()}
+                empty="Keine Eigentümer."
+                {actions}
+            />
         }
     }
 

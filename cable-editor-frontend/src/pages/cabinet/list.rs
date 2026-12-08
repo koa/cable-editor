@@ -1,7 +1,11 @@
 use crate::components::load::Load;
 use crate::components::page_layout::PageLayout;
 use crate::{
-    components::{links::SchachtLink, plan_link::PlanButton, table::ListTable},
+    components::{
+        links::SchachtLink,
+        plan_link::PlanButton,
+        table::{SortableRow, SortedListTable},
+    },
     error::FrontendError,
     graphql::authenticated::{
         current_user::Role,
@@ -11,10 +15,9 @@ use crate::{
     util::{get_credentials, get_role},
 };
 use patternfly_yew::prelude::{
-    ButtonVariant, Cell, CellContext, Order, TableColumn, TableEntryRenderer, TableHeader,
-    TableHeaderSortBy,
+    ButtonVariant, Cell, CellContext, TableColumn, TableEntryRenderer, TableHeader,
 };
-use std::rc::Rc;
+use std::{cmp::Ordering, rc::Rc};
 use yew::{
     Component, Context, Html, Properties, html,
     html::{IntoPropValue, Scope},
@@ -24,13 +27,11 @@ use yew::{
 
 pub struct ListOfCabinets {
     data: Load<Rc<Vec<SchachtListEntry>>>,
-    sort: Option<TableHeaderSortBy<Columns>>,
 }
 
 pub enum Msg {
     Data(Box<[SchachtListEntry]>),
     Error(FrontendError),
-    OnSort(TableHeaderSortBy<Columns>),
 }
 
 #[derive(Clone, PartialEq, Properties)]
@@ -46,7 +47,6 @@ impl Component for ListOfCabinets {
     fn create(_ctx: &Context<Self>) -> Self {
         ListOfCabinets {
             data: Load::Pending,
-            sort: None,
         }
     }
 
@@ -54,16 +54,10 @@ impl Component for ListOfCabinets {
         match msg {
             Msg::Data(data) => {
                 self.data = Load::Loaded(Rc::new(data.into_vec()));
-                self.sort_data();
                 true
             }
             Msg::Error(error) => {
                 self.data = Load::Failed(error);
-                true
-            }
-            Msg::OnSort(sort) => {
-                self.sort = Some(sort);
-                self.sort_data();
                 true
             }
         }
@@ -85,48 +79,26 @@ impl Component for ListOfCabinets {
 impl ListOfCabinets {
     fn view_content(&self, ctx: &Context<Self>) -> Html {
         self.data.view(|data| {
-            let onsort = ctx.link().callback(Msg::OnSort);
             let header = html_nested! {
                 <TableHeader<Columns>>
-                    <TableColumn<Columns> label="Name" index={Columns::Name} onsort={onsort.clone()} sortby={self.sort}/>
-                    <TableColumn<Columns> label="Panels" index={Columns::Cabinets} onsort={onsort.clone()} sortby={self.sort}/>
+                    <TableColumn<Columns> label="Name" index={Columns::Name}/>
+                    <TableColumn<Columns> label="Panels" index={Columns::Cabinets}/>
                 </TableHeader<Columns>>
             };
-            let new_schacht = (get_role(ctx.link()) >= Role::Planner).then(|| {
+            let actions = (get_role(ctx.link()) >= Role::Planner).then(|| {
                 html! {
                     <PlanButton to={PlanView::map_selecting(MapSelection::NewSchacht)} label="Neuer Schacht" variant={ButtonVariant::Primary}/>
                 }
             });
             html! {
-                <>
-                <ListTable<Columns, SchachtListEntry>
+                <SortedListTable<Columns, SchachtListEntry>
                     {header}
                     rows={data.clone()}
                     empty="Keine Schächte."
+                    {actions}
                 />
-                {new_schacht}
-                </>
             }
         })
-    }
-}
-
-impl ListOfCabinets {
-    fn sort_data(&mut self) {
-        let (Some(sort), Load::Loaded(data)) = (&self.sort, &mut self.data) else {
-            return;
-        };
-        Rc::make_mut(data).sort_by(|a, b| {
-            let ordering = match sort.index {
-                Columns::Name => a.name.cmp(&b.name),
-                Columns::Cabinets => a.root_panels.len().cmp(&b.root_panels.len()),
-            };
-            if sort.order == Order::Descending {
-                ordering.reverse()
-            } else {
-                ordering
-            }
-        });
     }
 }
 
@@ -138,6 +110,15 @@ fn fetch_data(scope: Scope<ListOfCabinets>) {
             Err(error) => Msg::Error(error),
         });
     })
+}
+
+impl SortableRow<Columns> for SchachtListEntry {
+    fn compare(&self, other: &Self, column: &Columns) -> Ordering {
+        match column {
+            Columns::Name => self.name.cmp(&other.name),
+            Columns::Cabinets => self.root_panels.len().cmp(&other.root_panels.len()),
+        }
+    }
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
