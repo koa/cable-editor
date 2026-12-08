@@ -1,15 +1,14 @@
+use crate::components::details::{DuctProperties, OnMapButton};
 use crate::components::load::Load;
 use crate::{
     components::{
-        links::{CableLink, OwnerLink, SchachtLink},
+        links::{CableLink, SchachtLink},
         page_layout::{PageLayout, object_title},
-        plan_link::PlanButton,
     },
     error::FrontendError,
     geo::map::{MapHolder, MapPart, duct_line, schacht_marker},
     graphql::authenticated::{
         cable_summary,
-        current_user::Role,
         duct_details::{DuctDetails, fetch_duct_details},
         schacht_types::type_icon,
     },
@@ -17,7 +16,7 @@ use crate::{
     util::{get_credentials, get_role, navigate, replace_view},
 };
 use cable_editor_common::ObjectKind;
-use patternfly_yew::prelude::{DescriptionGroup, DescriptionList};
+use patternfly_yew::prelude::DescriptionGroup;
 use wasm_bindgen::JsCast;
 use yew::{Component, Context, Html, Properties, html, platform::spawn_local};
 
@@ -115,16 +114,10 @@ impl Component for ShowDuct {
         let loaded = self.duct.loaded();
         let title = object_title("Trasse", loaded.map(DuctDetails::title));
         let content = self.duct.view(|duct| {
-            let edit = PlanView::map_selecting(MapSelection::Duct { id: duct.id });
             html! {
                 <>
                     {view_details(duct)}
-                    // Readers may open the page too, but only to look at what is shown here
-                    if get_role(ctx.link()) >= Role::Planner {
-                        <div class="pf-v6-u-mt-md">
-                            <PlanButton to={edit} label="Auf der Karte bearbeiten"/>
-                        </div>
-                    }
+                    <OnMapButton selection={MapSelection::Duct { id: duct.id }} role={get_role(ctx.link())}/>
                 </>
             }
         });
@@ -225,27 +218,25 @@ fn view_details(duct: &DuctDetails) -> Html {
             </ul>
         }
     };
+    let schaechte = html! {
+        <>
+            <SchachtLink id={duct.schacht_a.id} text={duct.schacht_a.name.clone()}/>
+            {" – "}
+            <SchachtLink id={duct.schacht_z.id} text={duct.schacht_z.name.clone()}/>
+        </>
+    };
     html! {
-        <DescriptionList>
-            if let Some(description) = &duct.description {
-                <DescriptionGroup term="Beschreibung">{description.clone()}</DescriptionGroup>
-            }
-            <DescriptionGroup term="Schächte">
-                <SchachtLink id={duct.schacht_a.id} text={duct.schacht_a.name.clone()}/>
-                {" – "}
-                <SchachtLink id={duct.schacht_z.id} text={duct.schacht_z.name.clone()}/>
-            </DescriptionGroup>
+        <DuctProperties
+            {schaechte}
+            description={duct.description.clone()}
+            owner={duct.owner.name.clone()}
+            leitungskataster={duct.leitungskataster}
+            lagebestimmung={duct.lagebestimmung}
+            width_mm={duct.width_mm}
+        >
             <DescriptionGroup term="Länge">{length}</DescriptionGroup>
             <DescriptionGroup term="Kabel">{cables}</DescriptionGroup>
-            <DescriptionGroup term="Eigentümer"><OwnerLink text={duct.owner.name.clone()}/></DescriptionGroup>
-            <DescriptionGroup term="Leitungskataster">
-                {if duct.leitungskataster { "wird geliefert" } else { "wird nicht geliefert" }}
-            </DescriptionGroup>
-            <DescriptionGroup term="Lagebestimmung">{duct.lagebestimmung.title()}</DescriptionGroup>
-            if let Some(width) = duct.width_mm {
-                <DescriptionGroup term="Breite">{format!("{width} mm")}</DescriptionGroup>
-            }
             <DescriptionGroup term="Geändert">{duct.changed_at.local()}</DescriptionGroup>
-        </DescriptionList>
+        </DuctProperties>
     }
 }

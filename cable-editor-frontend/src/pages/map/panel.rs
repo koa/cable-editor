@@ -6,14 +6,11 @@ use super::{
     Edit, FileImport, Map, Msg, PositionState, Selected, Tool,
     model::{Cable, Duct, Kind, Model, Schacht},
 };
+use crate::components::details::{DuctProperties, SchachtProperties, TypName};
 use crate::components::save_actions::SaveActions;
 use crate::{
     components::{
-        icon_button::IconButton,
-        links::{OwnerLink, SchachtTypLink},
-        page_layout::PageLayout,
-        plan_link::PlanButton,
-        select::Select,
+        icon_button::IconButton, page_layout::PageLayout, plan_link::PlanButton, select::Select,
     },
     error::FrontendError,
     geo::coordinates::{Check, CoordinateSystem, check, format_lv95, parse_number, split_pair},
@@ -591,14 +588,14 @@ impl Map {
             }),
             IdOrNew::Temporary(_) => None,
         };
-        let related = html! {
-            <DescriptionList compact=true mode={WithBreakpoints::from(DescriptionListMode::Horizontal)}>
+        let related_groups = html! {
+            <>
                 <DescriptionGroup term="Trassen">{self.duct_list(ctx, model, &ducts)}</DescriptionGroup>
                 <DescriptionGroup term="Kabel, die hier enden">{self.cable_list(ctx, model, &cables)}</DescriptionGroup>
                 if let Some(stored) = stored {
                     <DescriptionGroup term="Geändert">{stored.changed_at.local()}</DescriptionGroup>
                 }
-            </DescriptionList>
+            </>
         };
         if !self.can_edit(ctx) || schacht.deleted {
             return html! {
@@ -608,18 +605,15 @@ impl Map {
                         if schacht.deleted {
                             {self.deleted_note(ctx)}
                         }
-                        <DescriptionList compact=true mode={WithBreakpoints::from(DescriptionListMode::Horizontal)}>
-                            <DescriptionGroup term="Typ">
-                                {match typ {
-                                    Some(typ) => html!(<SchachtTypLink id={typ.id} text={typ.name.clone().unwrap_or_default()}/>),
-                                    None => html!("kein Typ"),
-                                }}
-                            </DescriptionGroup>
-                            <DescriptionGroup term="Eigentümer"><OwnerLink text={self.owner_name(schacht.owner)}/></DescriptionGroup>
-                            <DescriptionGroup term="Position (LV95)">{position}</DescriptionGroup>
-                            <DescriptionGroup term="Lagebestimmung">{schacht.lagebestimmung.title()}</DescriptionGroup>
-                        </DescriptionList>
-                        {related}
+                        <SchachtProperties
+                            typ={typ.map(|typ| TypName { id: typ.id, name: typ.name.clone().unwrap_or_default().into() })}
+                            owner={self.owner_name(schacht.owner)}
+                            {position}
+                            lagebestimmung={schacht.lagebestimmung}
+                            compact=true
+                        >
+                            {related_groups}
+                        </SchachtProperties>
                         {overview}
                     </DrawerPanelContent>
                 </>
@@ -681,7 +675,9 @@ impl Map {
                                 onchange={link.callback(|v| Msg::Edit(Edit::Lagebestimmung(v)))}/>
                         </FormGroup>
                     </Form>
-                    {related}
+                    <DescriptionList compact=true mode={WithBreakpoints::from(DescriptionListMode::Horizontal)}>
+                        {related_groups}
+                    </DescriptionList>
                     {overview}
                     {delete}
                 </DrawerPanelContent>
@@ -800,14 +796,14 @@ impl Map {
             }),
             IdOrNew::Temporary(_) => None,
         };
-        let related = html! {
-            <DescriptionList compact=true mode={WithBreakpoints::from(DescriptionListMode::Horizontal)}>
+        let related_groups = html! {
+            <>
                 <DescriptionGroup term="Länge">{length}</DescriptionGroup>
                 <DescriptionGroup term="Kabel">{self.cable_list(ctx, model, &cables)}</DescriptionGroup>
                 if let Some(stored) = stored {
                     <DescriptionGroup term="Geändert">{stored.changed_at.local()}</DescriptionGroup>
                 }
-            </DescriptionList>
+            </>
         };
         if !self.can_edit(ctx) || duct.deleted {
             return html! {
@@ -817,23 +813,17 @@ impl Map {
                         if duct.deleted {
                             {self.deleted_note(ctx)}
                         }
-                        <DescriptionList compact=true mode={WithBreakpoints::from(DescriptionListMode::Horizontal)}>
-                            <DescriptionGroup term="Schächte">
-                                {self.schacht_button(ctx, model, duct.a)}{" – "}{self.schacht_button(ctx, model, duct.z)}
-                            </DescriptionGroup>
-                            if !duct.description.trim().is_empty() {
-                                <DescriptionGroup term="Beschreibung">{duct.description.clone()}</DescriptionGroup>
-                            }
-                            <DescriptionGroup term="Eigentümer"><OwnerLink text={self.owner_name(duct.owner)}/></DescriptionGroup>
-                            <DescriptionGroup term="Leitungskataster">
-                                {if duct.leitungskataster { "wird geliefert" } else { "wird nicht geliefert" }}
-                            </DescriptionGroup>
-                            <DescriptionGroup term="Lagebestimmung">{duct.lagebestimmung.title()}</DescriptionGroup>
-                            if let Some(width) = duct.width_mm {
-                                <DescriptionGroup term="Breite">{format!("{width} mm")}</DescriptionGroup>
-                            }
-                        </DescriptionList>
-                        {related}
+                        <DuctProperties
+                            schaechte={html!(<>{self.schacht_button(ctx, model, duct.a)}{" – "}{self.schacht_button(ctx, model, duct.z)}</>)}
+                            description={(!duct.description.trim().is_empty()).then(|| yew::AttrValue::from(duct.description.clone()))}
+                            owner={self.owner_name(duct.owner)}
+                            leitungskataster={duct.leitungskataster}
+                            lagebestimmung={duct.lagebestimmung}
+                            width_mm={duct.width_mm}
+                            compact=true
+                        >
+                            {related_groups}
+                        </DuctProperties>
                         {page}
                     </DrawerPanelContent>
                 </>
@@ -913,7 +903,9 @@ impl Map {
                         </FormGroup>
                         {self.view_course(ctx, model, duct)}
                     </Form>
-                    {related}
+                    <DescriptionList compact=true mode={WithBreakpoints::from(DescriptionListMode::Horizontal)}>
+                        {related_groups}
+                    </DescriptionList>
                     {page}
                     {delete}
                 </DrawerPanelContent>

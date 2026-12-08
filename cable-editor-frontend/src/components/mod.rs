@@ -1,3 +1,4 @@
+pub mod details;
 pub mod dialog;
 pub mod fiber;
 pub mod icon_button;

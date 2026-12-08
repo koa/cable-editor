@@ -1,24 +1,21 @@
+use crate::components::details::{OnMapButton, SchachtProperties, TypName};
 use crate::components::load::Load;
 use crate::{
     components::{
         label_printer::{LabelText, PanelLabelButton, PrintLabelButton, check_printer_supported},
-        links::{CableLink, OwnerLink, PanelLink, SchachtLink, SchachtTypLink},
+        links::{CableLink, PanelLink, SchachtLink},
         page_layout::{PageLayout, object_title},
         plan_link::PlanButton,
         table::ListTable,
     },
     error::FrontendError,
     geo::coordinates::format_lv95,
-    graphql::authenticated::{
-        current_user::Role,
-        schacht_cables::{SchachtCableEnd, SchachtCables, SchachtPanelEntry},
-    },
+    graphql::authenticated::schacht_cables::{SchachtCableEnd, SchachtCables, SchachtPanelEntry},
     pages::router::{CabinetView, MapSelection, PlanView},
     util::{get_credentials, get_role},
 };
 use patternfly_yew::prelude::{
-    Cell, CellContext, DescriptionGroup, DescriptionList, Level, TableColumn, TableEntryRenderer,
-    TableHeader, Title,
+    Cell, CellContext, DescriptionGroup, Level, TableColumn, TableEntryRenderer, TableHeader, Title,
 };
 use std::rc::Rc;
 use yew::{
@@ -186,27 +183,19 @@ impl CabinetOverview {
             Some(point) => format!("{} / {}", format_lv95(point.e), format_lv95(point.n)),
             None => "keine".to_string(),
         };
-        let on_map = PlanView::map_selecting(MapSelection::Schacht { id: schacht.id });
         html! {
             <>
                 <Title level={Level::H2}>{"Eigenschaften"}</Title>
                 // Edited on the map, also in the field (docs/karten-editor.md)
-                <DescriptionList>
-                    <DescriptionGroup term="Typ">
-                        {match &schacht.typ {
-                            Some(typ) => html!(<SchachtTypLink id={typ.id} text={typ.name.clone().unwrap_or_default()}/>),
-                            None => html!("kein Typ"),
-                        }}
-                    </DescriptionGroup>
-                    <DescriptionGroup term="Eigentümer"><OwnerLink text={schacht.owner.name.clone()}/></DescriptionGroup>
-                    <DescriptionGroup term="Position (LV95)">{position}</DescriptionGroup>
-                    <DescriptionGroup term="Lagebestimmung">{schacht.lagebestimmung.title()}</DescriptionGroup>
+                <SchachtProperties
+                    typ={schacht.typ.as_ref().map(|typ| TypName { id: typ.id, name: typ.name.clone().unwrap_or_default().into() })}
+                    owner={schacht.owner.name.clone()}
+                    {position}
+                    lagebestimmung={schacht.lagebestimmung}
+                >
                     <DescriptionGroup term="Geändert">{schacht.changed_at.local()}</DescriptionGroup>
-                </DescriptionList>
-                <div class="pf-v6-u-my-md">
-                    <PlanButton to={on_map}
-                        label={if role >= Role::Planner { "Auf der Karte bearbeiten" } else { "Auf der Karte zeigen" }}/>
-                </div>
+                </SchachtProperties>
+                <OnMapButton selection={MapSelection::Schacht { id: schacht.id }} {role}/>
                 <div class="cabinet-overview__lists">
                     <div>
                         <Title level={Level::H2}>{"Panels"}</Title>
