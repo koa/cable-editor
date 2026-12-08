@@ -5,6 +5,7 @@ use crate::components::save_actions::{SaveActions, Saving};
 use crate::components::select::Select;
 use crate::components::table::ListTable;
 use crate::components::unsaved::Unsaved;
+use crate::util::request;
 use crate::{
     error::FrontendError,
     graphql::authenticated::{
@@ -222,15 +223,13 @@ impl Component for PortEditor {
                 self.netbox_error = None;
                 self.netbox_ports = Box::default();
                 if let Some(device_id) = netbox_device_id {
-                    let scope = ctx.link().clone();
-                    spawn_local(async move {
-                        let credentials = get_credentials(&scope);
-                        scope.send_message(
-                            NetboxDevicePort::fetch_ports(credentials.as_ref(), device_id)
-                                .await
-                                .map_or_else(Msg::NetboxError, Msg::NetboxPortsFetched),
-                        );
-                    });
+                    request(
+                        ctx.link(),
+                        move |credentials| async move {
+                            NetboxDevicePort::fetch_ports(credentials.as_ref(), device_id).await
+                        },
+                        |result| result.map_or_else(Msg::NetboxError, Msg::NetboxPortsFetched),
+                    );
                 }
                 true
             }
@@ -362,14 +361,13 @@ impl Component for PortEditor {
                     }
                 }
 
-                spawn_local(async move {
-                    let credentials = get_credentials(&scope);
-                    scope.send_message(
-                        update_panel_ports(credentials.as_ref(), panel_id, changes, deletes)
-                            .await
-                            .map_or_else(Msg::SaveFailed, |_| Msg::Saved),
-                    );
-                });
+                request(
+                    &scope,
+                    move |credentials| async move {
+                        update_panel_ports(credentials.as_ref(), panel_id, changes, deletes).await
+                    },
+                    |result| result.map_or_else(Msg::SaveFailed, |_| Msg::Saved),
+                );
                 true
             }
             Msg::Saved => {

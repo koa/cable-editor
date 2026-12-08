@@ -2,6 +2,7 @@
 //! refused change, which refers to them by id (their names loaded when shown), and the hint in
 //! the breadcrumb bar while there are such usages.
 
+use crate::util::request;
 use crate::{
     components::{
         fiber::FiberNumber,
@@ -15,17 +16,14 @@ use crate::{
         port_usage_issues::{PortUsageNames, fetch_broken_count},
     },
     pages::router::{AppRoute, PlanView},
-    util::{get_credentials, get_role},
+    util::get_role,
 };
 use cable_editor_common::error::BrokenPortUsage;
 use gloo_events::EventListener;
 use gloo_timers::callback::Interval;
 use patternfly_yew::prelude::{Icon, List, ListItem, MenuToggleVariant, Spinner, SpinnerSize};
 use std::rc::Rc;
-use yew::{
-    Component, Context, Html, Properties, html, html_nested, platform::spawn_local,
-    virtual_dom::VChild,
-};
+use yew::{Component, Context, Html, Properties, html, html_nested, virtual_dom::VChild};
 
 /// How many usages the list shows, the rest only counted (it is in a toast)
 const SHOWN: usize = 8;
@@ -56,13 +54,13 @@ impl Component for BrokenPortUsageList {
             .take(SHOWN)
             .map(|usage| usage.port)
             .collect();
-        let scope = ctx.link().clone();
-        spawn_local(async move {
-            let credentials = get_credentials(&scope);
-            scope.send_message(Msg::Loaded(
-                PortUsageNames::fetch(credentials.as_ref(), port_ids).await,
-            ));
-        });
+        request(
+            ctx.link(),
+            move |credentials| async move {
+                PortUsageNames::fetch(credentials.as_ref(), port_ids).await
+            },
+            Msg::Loaded,
+        );
         Self {
             names: Load::Pending,
         }
@@ -185,13 +183,11 @@ impl Component for BrokenPortUsageHint {
     fn update(&mut self, ctx: &Context<Self>, msg: Self::Message) -> bool {
         match msg {
             HintMsg::Fetch => {
-                let scope = ctx.link().clone();
-                spawn_local(async move {
-                    let credentials = get_credentials(&scope);
-                    scope.send_message(HintMsg::Loaded(
-                        fetch_broken_count(credentials.as_ref()).await,
-                    ));
-                });
+                request(
+                    ctx.link(),
+                    move |credentials| async move { fetch_broken_count(credentials.as_ref()).await },
+                    HintMsg::Loaded,
+                );
                 false
             }
             HintMsg::Loaded(count) => {

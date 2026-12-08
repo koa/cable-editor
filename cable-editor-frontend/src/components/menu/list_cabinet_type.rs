@@ -3,9 +3,8 @@ use crate::components::menu::{BreadcrumbItem, MenuDropdown, MenuEntry, view_load
 use crate::error::FrontendError;
 use crate::graphql::authenticated::schacht_types::{SchachtTypEntry, fetch_schacht_typ_list};
 use crate::pages::router::{AppRoute, PlanView};
-use crate::util::get_credentials;
+use crate::util::request;
 use std::borrow::Cow;
-use yew::platform::spawn_local;
 use yew::{Component, Context, Html, Properties, html};
 
 /// The type of Schacht of the page and the other types (like `ListDuct`, without views).
@@ -29,13 +28,11 @@ impl Component for ListCabinetType {
     type Properties = ListCabinetTypeProps;
 
     fn create(ctx: &Context<Self>) -> Self {
-        let scope = ctx.link().clone();
-        let credentials = get_credentials(&scope);
-        spawn_local(async move {
-            scope.send_message(Msg::Loaded(
-                fetch_schacht_typ_list(credentials.as_ref()).await,
-            ));
-        });
+        request(
+            ctx.link(),
+            move |credentials| async move { fetch_schacht_typ_list(credentials.as_ref()).await },
+            Msg::Loaded,
+        );
         Self {
             types: Load::Pending,
         }

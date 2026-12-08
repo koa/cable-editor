@@ -8,6 +8,7 @@
 use crate::components::load::Load;
 use crate::components::select::Select;
 use crate::graphql::authenticated::SchachtRef;
+use crate::util::request;
 use crate::{
     components::{
         fiber::FiberNumber,
@@ -23,7 +24,7 @@ use crate::{
         write_panel_path, write_port_label,
     },
     pages::router::PlanView,
-    util::{get_credentials, replace_view},
+    util::replace_view,
 };
 use cable_editor_common::ObjectKind;
 use patternfly_yew::prelude::{
@@ -31,10 +32,7 @@ use patternfly_yew::prelude::{
     TableEntryRenderer, TableHeader, Title,
 };
 use std::{collections::BTreeMap, rc::Rc};
-use yew::{
-    Component, Context, Html, Properties, html, html::IntoPropValue, html_nested,
-    platform::spawn_local,
-};
+use yew::{Component, Context, Html, Properties, html, html::IntoPropValue, html_nested};
 
 #[derive(Properties, PartialEq)]
 pub struct WorkOrderProps {
@@ -71,17 +69,20 @@ impl Component for WorkOrder {
     fn update(&mut self, ctx: &Context<Self>, msg: Self::Message) -> bool {
         match msg {
             Msg::Fetch => {
-                let scope = ctx.link().clone();
-                let credentials = get_credentials(&scope);
                 let plan_id = ctx.props().plan_id;
-                spawn_local(async move {
-                    let plan = WorkOrderPlan::fetch(credentials.as_ref(), plan_id)
-                        .await
-                        .and_then(|plan| {
-                            plan.ok_or_else(|| FrontendError::not_found(ObjectKind::Plan, plan_id))
-                        });
-                    scope.send_message(Msg::Loaded(plan));
-                });
+                request(
+                    ctx.link(),
+                    move |credentials| async move {
+                        WorkOrderPlan::fetch(credentials.as_ref(), plan_id)
+                            .await
+                            .and_then(|plan| {
+                                plan.ok_or_else(|| {
+                                    FrontendError::not_found(ObjectKind::Plan, plan_id)
+                                })
+                            })
+                    },
+                    Msg::Loaded,
+                );
                 false
             }
             Msg::Loaded(plan) => {

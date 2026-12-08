@@ -1,4 +1,5 @@
 use crate::components::load::Load;
+use crate::util::request;
 use crate::{
     components::{
         links::{DuctLink, OwnerLink, SchachtLink},
@@ -12,15 +13,13 @@ use crate::{
         list_ducts::{DuctListEntry, fetch_duct_list},
     },
     pages::router::{MapSelection, PlanView},
-    util::{get_credentials, get_role},
+    util::get_role,
 };
 use patternfly_yew::prelude::{
     ButtonVariant, Cell, CellContext, TableColumn, TableEntryRenderer, TableHeader,
 };
 use std::{cmp::Ordering, rc::Rc};
-use yew::{
-    Component, Context, Html, html, html::IntoPropValue, html_nested, platform::spawn_local,
-};
+use yew::{Component, Context, Html, html, html::IntoPropValue, html_nested};
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum Columns {
@@ -90,11 +89,11 @@ impl Component for ListOfDucts {
     type Properties = ();
 
     fn create(ctx: &Context<Self>) -> Self {
-        let scope = ctx.link().clone();
-        let credentials = get_credentials(&scope);
-        spawn_local(async move {
-            scope.send_message(Msg::Loaded(fetch_duct_list(credentials.as_ref()).await));
-        });
+        request(
+            ctx.link(),
+            move |credentials| async move { fetch_duct_list(credentials.as_ref()).await },
+            Msg::Loaded,
+        );
         Self {
             ducts: Load::Pending,
         }

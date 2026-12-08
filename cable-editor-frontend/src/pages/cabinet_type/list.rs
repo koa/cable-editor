@@ -1,6 +1,7 @@
 //! The types of Schächte (see docs/stammdaten.md), each linked to its page.
 
 use crate::components::load::Load;
+use crate::util::request;
 use crate::{
     components::{
         page_layout::PageLayout,
@@ -13,16 +14,14 @@ use crate::{
         schacht_types::{SchachtTypEntry, fetch_schacht_typ_list, icon_src},
     },
     pages::router::PlanView,
-    util::{get_credentials, get_role},
+    util::get_role,
 };
 use patternfly_yew::prelude::{
     ButtonVariant, Cell, CellContext, TableColumn, TableEntryRenderer, TableHeader,
 };
 use std::{cmp::Ordering, rc::Rc};
 use uuid::Uuid;
-use yew::{
-    Component, Context, Html, html, html::IntoPropValue, html_nested, platform::spawn_local,
-};
+use yew::{Component, Context, Html, html, html::IntoPropValue, html_nested};
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum Columns {
@@ -87,13 +86,11 @@ impl Component for ListOfCabinetTypes {
     type Properties = ();
 
     fn create(ctx: &Context<Self>) -> Self {
-        let scope = ctx.link().clone();
-        let credentials = get_credentials(&scope);
-        spawn_local(async move {
-            scope.send_message(Msg::Loaded(
-                fetch_schacht_typ_list(credentials.as_ref()).await,
-            ));
-        });
+        request(
+            ctx.link(),
+            move |credentials| async move { fetch_schacht_typ_list(credentials.as_ref()).await },
+            Msg::Loaded,
+        );
         Self {
             types: Load::Pending,
         }

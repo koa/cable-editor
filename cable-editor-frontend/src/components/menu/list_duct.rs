@@ -3,9 +3,8 @@ use crate::components::menu::{BreadcrumbItem, MenuDropdown, MenuEntry, view_load
 use crate::error::FrontendError;
 use crate::graphql::authenticated::list_ducts::{DuctListEntry, fetch_duct_list};
 use crate::pages::router::{AppRoute, DuctView, PlanView};
-use crate::util::get_credentials;
+use crate::util::request;
 use std::borrow::Cow;
-use yew::platform::spawn_local;
 use yew::{Component, Context, Html, Properties, html};
 
 /// The duct of the page (its views, the other ducts) and, on its own pages, the view shown
@@ -44,15 +43,11 @@ impl Component for ListDuct {
         match msg {
             Msg::FetchDucts => {
                 self.loaded_ducts = Load::Pending;
-                let scope = ctx.link().clone();
-                let credentials = get_credentials(&scope);
-                spawn_local(async move {
-                    scope.send_message(
-                        fetch_duct_list(credentials.as_ref())
-                            .await
-                            .map_or_else(Msg::Error, Msg::UpdateDuctList),
-                    );
-                });
+                request(
+                    ctx.link(),
+                    move |credentials| async move { fetch_duct_list(credentials.as_ref()).await },
+                    |result| result.map_or_else(Msg::Error, Msg::UpdateDuctList),
+                );
                 true
             }
             Msg::Error(error) => {

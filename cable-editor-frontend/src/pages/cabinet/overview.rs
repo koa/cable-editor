@@ -1,5 +1,6 @@
 use crate::components::details::{OnMapButton, SchachtProperties, TypName};
 use crate::components::load::Load;
+use crate::util::request;
 use crate::{
     components::{
         label_printer::{LabelText, PanelLabelButton, PrintLabelButton, check_printer_supported},
@@ -12,16 +13,13 @@ use crate::{
     geo::coordinates::format_lv95,
     graphql::authenticated::schacht_cables::{SchachtCableEnd, SchachtCables, SchachtPanelEntry},
     pages::router::{CabinetView, MapSelection, PlanView},
-    util::{get_credentials, get_role},
+    util::get_role,
 };
 use patternfly_yew::prelude::{
     Cell, CellContext, DescriptionGroup, Level, TableColumn, TableEntryRenderer, TableHeader, Title,
 };
 use std::rc::Rc;
-use yew::{
-    Component, Context, Html, Properties, html, html::IntoPropValue, html_nested,
-    platform::spawn_local,
-};
+use yew::{Component, Context, Html, Properties, html, html::IntoPropValue, html_nested};
 
 #[derive(Properties, PartialEq)]
 pub struct CabinetOverviewProps {
@@ -122,13 +120,14 @@ impl Component for CabinetOverview {
     fn update(&mut self, ctx: &Context<Self>, msg: Self::Message) -> bool {
         match msg {
             Msg::Fetch => {
-                let scope = ctx.link().clone();
-                let credentials = get_credentials(&scope);
                 let cabinet_id = ctx.props().cabinet_id;
-                spawn_local(async move {
-                    let schacht = SchachtCables::fetch(credentials.as_ref(), cabinet_id).await;
-                    scope.send_message(Msg::Loaded(schacht));
-                });
+                request(
+                    ctx.link(),
+                    move |credentials| async move {
+                        SchachtCables::fetch(credentials.as_ref(), cabinet_id).await
+                    },
+                    Msg::Loaded,
+                );
                 false
             }
             Msg::Loaded(schacht) => {

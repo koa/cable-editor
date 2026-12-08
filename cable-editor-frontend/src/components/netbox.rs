@@ -2,6 +2,7 @@
 //! Netbox isn't in sync, and the issues a run found.
 
 use crate::components::load::Load;
+use crate::util::request;
 use crate::{
     components::menu::popup::{MenuGroup, MenuLinkItem, PopupMenu},
     error::{FrontendError, messages},
@@ -11,11 +12,11 @@ use crate::{
         netbox_sync::{AsymmetricDuplexError, NetboxStatus, NetboxSyncState, SyncIssue},
     },
     pages::router::{AppRoute, PlanView},
-    util::{get_credentials, get_role},
+    util::get_role,
 };
 use gloo_timers::callback::Interval;
 use patternfly_yew::prelude::{Icon, MenuToggleVariant};
-use yew::{Component, Context, Html, Properties, classes, html, platform::spawn_local};
+use yew::{Component, Context, Html, Properties, classes, html};
 
 /// How often the hint asks again, in milliseconds (besides on every navigation)
 const REFRESH_MS: u32 = 60_000;
@@ -55,12 +56,11 @@ impl Component for NetboxHint {
     fn update(&mut self, ctx: &Context<Self>, msg: Self::Message) -> bool {
         match msg {
             Msg::Fetch => {
-                let scope = ctx.link().clone();
-                spawn_local(async move {
-                    let credentials = get_credentials(&scope);
-                    scope
-                        .send_message(Msg::Loaded(NetboxStatus::fetch(credentials.as_ref()).await));
-                });
+                request(
+                    ctx.link(),
+                    move |credentials| async move { NetboxStatus::fetch(credentials.as_ref()).await },
+                    Msg::Loaded,
+                );
                 false
             }
             Msg::Loaded(status) => {

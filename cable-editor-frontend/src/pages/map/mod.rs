@@ -25,10 +25,7 @@ use crate::{
         schacht_properties::{ConvertedPoint, GeoPointInput, PositionInput, convert_point},
     },
     pages::router::{MapSelection, MapState, PlanView},
-    util::{
-        get_credentials, get_role, is_wide_screen, navigate, replace_view, toast_error,
-        toast_success,
-    },
+    util::{get_role, is_wide_screen, navigate, replace_view, toast_error, toast_success},
 };
 use cable_editor_common::{ObjectKind, UserError};
 use gloo_events::EventListener;
@@ -658,14 +655,11 @@ impl Component for Map {
 
 impl Map {
     fn fetch(ctx: &Context<Self>) {
-        let scope = ctx.link().clone();
-        let credentials = get_credentials(&scope);
-        spawn_local(async move {
-            scope.send_message(match fetch_map_editor_data(credentials.as_ref()).await {
-                Ok(data) => Msg::Data(data),
-                Err(error) => Msg::Error(error),
-            });
-        });
+        crate::util::request(
+            ctx.link(),
+            |credentials| async move { fetch_map_editor_data(credentials.as_ref()).await },
+            |result| result.map_or_else(Msg::Error, Msg::Data),
+        );
     }
 
     fn can_edit(&self, ctx: &Context<Self>) -> bool {
@@ -998,12 +992,11 @@ impl Map {
     fn convert(&mut self, ctx: &Context<Self>, key: IdOrNew, input: PositionInput) {
         self.conversion += 1;
         let request = self.conversion;
-        let scope = ctx.link().clone();
-        let credentials = get_credentials(&scope);
-        spawn_local(async move {
-            let result = convert_point(credentials.as_ref(), input).await;
-            scope.send_message(Msg::Converted(request, key, result));
-        });
+        crate::util::request(
+            ctx.link(),
+            move |credentials| async move { convert_point(credentials.as_ref(), input).await },
+            move |result| Msg::Converted(request, key, result),
+        );
     }
 
     /// A typed position: a proposal or an invalid one waits, a valid one is converted.
@@ -1125,12 +1118,11 @@ impl Map {
         }
         let input = model.to_input();
         self.saving = true;
-        let scope = ctx.link().clone();
-        let credentials = get_credentials(&scope);
-        spawn_local(async move {
-            let result = save_map_changes(credentials.as_ref(), input).await;
-            scope.send_message(Msg::Saved(result));
-        });
+        crate::util::request(
+            ctx.link(),
+            move |credentials| async move { save_map_changes(credentials.as_ref(), input).await },
+            Msg::Saved,
+        );
     }
 
     fn saved(
@@ -1244,12 +1236,11 @@ impl Map {
         };
         self.file_check += 1;
         let request = self.file_check;
-        let scope = ctx.link().clone();
-        let credentials = get_credentials(&scope);
-        spawn_local(async move {
-            let result = check_duct_line(credentials.as_ref(), a, z, input).await;
-            scope.send_message(Msg::FileChecked(request, result));
-        });
+        crate::util::request(
+            ctx.link(),
+            move |credentials| async move { check_duct_line(credentials.as_ref(), a, z, input).await },
+            move |result| Msg::FileChecked(request, result),
+        );
     }
 
     /// How much of the map the sheet covers, in pixels: half of it once open.

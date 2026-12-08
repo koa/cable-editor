@@ -1,6 +1,7 @@
 use crate::components::load::Load;
 use crate::components::save_actions::{SaveActions, Saving};
 use crate::graphql::authenticated::list_plans::BASELINE_PLAN_ID;
+use crate::util::request;
 use crate::{
     components::page_layout::{PageLayout, object_title},
     components::table::{TreeModel, TreeState, TreeTable, TreeTableColumn, TreeTableContext},
@@ -438,15 +439,13 @@ impl Component for EditCabinetPanels {
                 }
 
                 let cabinet_id = ctx.props().cabinet_id;
-                let scope = ctx.link().clone();
-                spawn_local(async move {
-                    let credentials = get_credentials(&scope);
-                    scope.send_message(
-                        update_panels_in_cabinet(to_delete, changes, cabinet_id, credentials)
-                            .await
-                            .map_or_else(Msg::SaveFailed, |_| Msg::Saved),
-                    );
-                });
+                request(
+                    ctx.link(),
+                    move |credentials| async move {
+                        update_panels_in_cabinet(to_delete, changes, cabinet_id, credentials).await
+                    },
+                    |result| result.map_or_else(Msg::SaveFailed, |_| Msg::Saved),
+                );
                 true
             }
             Msg::NetboxDevicesFetched(devices) => {

@@ -1,16 +1,16 @@
 use crate::components::load::Load;
+use crate::util::request;
 use crate::{
     components::menu::popup::{MenuGroup, PopupMenu},
     components::page_layout::PageLayout,
     components::recovery::Recovery,
     error::FrontendError,
     graphql::authenticated::current_user::{CurrentUser, Role},
-    util::get_credentials,
 };
 use patternfly_yew::prelude::{Alert, AlertType, Bullseye, Icon, MenuToggleVariant, Spinner};
 use yew::{
     Component, Context, ContextProvider, Html, Properties, function_component, html,
-    html::IntoPropValue, platform::spawn_local, use_context,
+    html::IntoPropValue, use_context,
 };
 
 /// The version actually running: for a release, the workspace version (`Cargo.toml`'s
@@ -44,12 +44,11 @@ impl Component for UserProvider {
     type Properties = UserProviderProps;
 
     fn create(ctx: &Context<Self>) -> Self {
-        let scope = ctx.link().clone();
-        let credentials = get_credentials(&scope);
-        spawn_local(async move {
-            let user = CurrentUser::fetch(credentials.as_ref()).await;
-            scope.send_message(UserProviderMsg::User(user));
-        });
+        request(
+            ctx.link(),
+            move |credentials| async move { CurrentUser::fetch(credentials.as_ref()).await },
+            UserProviderMsg::User,
+        );
         Self {
             user: Load::Pending,
         }

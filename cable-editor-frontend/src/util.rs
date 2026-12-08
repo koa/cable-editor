@@ -6,12 +6,12 @@ use crate::{
 };
 use cable_editor_common::UserError;
 use patternfly_yew::prelude::{AlertType, Backdropper, Toast, Toaster};
-use std::rc::Rc;
 use std::time::Duration;
+use std::{future::Future, rc::Rc};
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{Blob, BlobPropertyBag, HtmlAnchorElement, Url};
 use yew::html::Scope;
-use yew::{BaseComponent, Callback, Html, html};
+use yew::{BaseComponent, Callback, Html, html, platform::spawn_local};
 use yew_nested_router::prelude::RouterContext;
 use yew_oauth2::context::OAuth2Context;
 
@@ -20,6 +20,27 @@ pub fn get_credentials(scope: &Scope<impl BaseComponent>) -> Option<OAuth2Contex
         .context::<OAuth2Context>(Callback::noop())
         .map(|(c, _)| c)
 }
+/// Sends a request to the backend with the user's credentials (`graphql::query`, `mutate`) and its
+/// result to the component as the message `message` makes of it: what every component loading or
+/// changing data does, instead of `get_credentials`, `spawn_local` and `send_message` by hand.
+///
+/// `request(ctx.link(), move |credentials| async move { fetch(credentials.as_ref(), id).await }, Msg::Loaded)`
+pub fn request<C, T, F>(
+    scope: &Scope<C>,
+    request: impl FnOnce(Option<OAuth2Context>) -> F + 'static,
+    message: impl FnOnce(T) -> C::Message + 'static,
+) where
+    C: BaseComponent,
+    F: Future<Output = T> + 'static,
+{
+    let scope = scope.clone();
+    let credentials = get_credentials(&scope);
+    spawn_local(async move {
+        let result = request(credentials).await;
+        scope.send_message(message(result));
+    });
+}
+
 pub fn get_backdrop(scope: &Scope<impl BaseComponent>) -> Option<Backdropper> {
     scope
         .context::<Backdropper>(Callback::noop())

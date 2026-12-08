@@ -5,6 +5,7 @@ use crate::components::page_layout::{PageLayout, object_title};
 use crate::components::save_actions::{SaveActions, Saving};
 use crate::components::select::Select;
 use crate::components::unsaved::Unsaved;
+use crate::util::request;
 use crate::{
     components::{
         fiber::{FiberLabel, FiberNumber},
@@ -20,7 +21,7 @@ use crate::{
         port_label,
     },
     icons::IconLink,
-    util::{get_credentials, toast_error, toast_success},
+    util::{toast_error, toast_success},
 };
 use cable_editor_common::ObjectKind;
 use itertools::Itertools;
@@ -33,7 +34,7 @@ use std::{
     collections::{BTreeMap, HashSet},
     rc::Rc,
 };
-use yew::{Component, Context, Html, Properties, html, html_nested, platform::spawn_local};
+use yew::{Component, Context, Html, Properties, html, html_nested};
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 enum Columns {
@@ -125,15 +126,13 @@ impl Component for AttachFiber {
                 let plan_id = ctx.props().plan_id;
                 let panel_id = ctx.props().panel_id;
 
-                let scope = ctx.link().clone();
-                spawn_local(async move {
-                    let credentials = get_credentials(&scope);
-                    scope.send_message(
-                        PlannedPanel::fetch_situation(credentials.as_ref(), plan_id, panel_id)
-                            .await
-                            .map_or_else(Msg::Error, Msg::DataFetched),
-                    );
-                });
+                request(
+                    ctx.link(),
+                    move |credentials| async move {
+                        PlannedPanel::fetch_situation(credentials.as_ref(), plan_id, panel_id).await
+                    },
+                    |result| result.map_or_else(Msg::Error, Msg::DataFetched),
+                );
                 true
             }
             Msg::DataFetched(Some(data)) => {
@@ -285,14 +284,11 @@ impl Component for AttachFiber {
                         scope.send_message(Msg::Saved);
                     } else {
                         let update = UpdatePortUsage { plan_id, usages };
-                        spawn_local(async move {
-                            scope.send_message(
-                                update
-                                    .store(get_credentials(&scope).as_ref())
-                                    .await
-                                    .map_or_else(Msg::SaveFailed, |_| Msg::Saved),
-                            );
-                        });
+                        request(
+                            &scope,
+                            move |credentials| async move { update.store(credentials.as_ref()).await },
+                            |result| result.map_or_else(Msg::SaveFailed, |_| Msg::Saved),
+                        );
                     }
                 }
                 true

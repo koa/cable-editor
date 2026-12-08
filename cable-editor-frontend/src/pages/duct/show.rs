@@ -1,5 +1,6 @@
 use crate::components::details::{DuctProperties, OnMapButton};
 use crate::components::load::Load;
+use crate::util::request;
 use crate::{
     components::{
         links::{CableLink, SchachtLink},
@@ -13,12 +14,12 @@ use crate::{
         schacht_types::type_icon,
     },
     pages::router::{CabinetView, DuctView, MapSelection, PlanView},
-    util::{get_credentials, get_role, navigate, replace_view},
+    util::{get_role, navigate, replace_view},
 };
 use cable_editor_common::ObjectKind;
 use patternfly_yew::prelude::DescriptionGroup;
 use wasm_bindgen::JsCast;
-use yew::{Component, Context, Html, Properties, html, platform::spawn_local};
+use yew::{Component, Context, Html, Properties, html};
 
 /// A duct: its Schächte, length and cables, and a map with its line.
 pub struct ShowDuct {
@@ -150,18 +151,16 @@ impl Component for ShowDuct {
 
 impl ShowDuct {
     fn fetch(ctx: &Context<Self>) {
-        let scope = ctx.link().clone();
-        let credentials = get_credentials(&scope);
         let duct_id = ctx.props().duct_id;
-        spawn_local(async move {
-            scope.send_message(
-                match fetch_duct_details(credentials.as_ref(), duct_id).await {
-                    Ok(Some(duct)) => Msg::Data(duct),
-                    Ok(None) => Msg::Error(FrontendError::not_found(ObjectKind::Duct, duct_id)),
-                    Err(error) => Msg::Error(error),
-                },
-            );
-        });
+        request(
+            ctx.link(),
+            move |credentials| async move { fetch_duct_details(credentials.as_ref(), duct_id).await },
+            move |result| match result {
+                Ok(Some(duct)) => Msg::Data(duct),
+                Ok(None) => Msg::Error(FrontendError::not_found(ObjectKind::Duct, duct_id)),
+                Err(error) => Msg::Error(error),
+            },
+        );
     }
 
     /// Draws the duct and its Schächte, once both the map and the duct are there.

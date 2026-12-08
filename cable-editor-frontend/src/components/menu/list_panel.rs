@@ -5,9 +5,8 @@ use crate::error::FrontendError;
 use crate::graphql::authenticated::list_plans::BASELINE_PLAN_ID;
 use crate::graphql::authenticated::panel_navigation::{ChildPanelNav, PanelHierarchy};
 use crate::pages::router::{AppRoute, PanelView, PlanView};
-use crate::util::get_credentials;
+use crate::util::request;
 use std::borrow::Cow;
-use yew::platform::spawn_local;
 use yew::{Component, Context, Html, Properties, html};
 
 pub struct ListPanel {
@@ -46,16 +45,15 @@ impl Component for ListPanel {
                     self.loaded_panel = Load::Pending;
                 }
                 let scope = ctx.link().clone();
-                let credentials = get_credentials(&scope);
                 let panel_id = ctx.props().panel_id;
 
-                spawn_local(async move {
-                    scope.send_message(
-                        PanelHierarchy::fetch(credentials.as_ref(), panel_id)
-                            .await
-                            .map_or_else(Msg::Error, Msg::UpdatePanel),
-                    );
-                });
+                request(
+                    &scope,
+                    move |credentials| async move {
+                        PanelHierarchy::fetch(credentials.as_ref(), panel_id).await
+                    },
+                    |result| result.map_or_else(Msg::Error, Msg::UpdatePanel),
+                );
                 false
             }
             Msg::Error(error) => {

@@ -2,6 +2,7 @@
 //! every plan, to delete.
 
 use crate::components::load::Load;
+use crate::util::request;
 use crate::{
     components::{
         dialog::{confirm_delete, confirm_delete_all},
@@ -20,15 +21,13 @@ use crate::{
             fetch_issues,
         },
     },
-    util::{get_credentials, toast_error, toast_success},
+    util::{toast_error, toast_success},
 };
 use patternfly_yew::prelude::{
     Button, ButtonVariant, Cell, CellContext, TableColumn, TableEntryRenderer, TableHeader,
 };
 use std::rc::Rc;
-use yew::{
-    Callback, Component, Context, Html, Properties, html, html_nested, platform::spawn_local,
-};
+use yew::{Callback, Component, Context, Html, Properties, html, html_nested};
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum Columns {
@@ -127,11 +126,11 @@ impl Component for PortUsageIssuesPage {
     fn update(&mut self, ctx: &Context<Self>, msg: Self::Message) -> bool {
         match msg {
             Msg::Load => {
-                let scope = ctx.link().clone();
-                spawn_local(async move {
-                    let credentials = get_credentials(&scope);
-                    scope.send_message(Msg::Loaded(fetch_issues(credentials.as_ref()).await));
-                });
+                request(
+                    ctx.link(),
+                    move |credentials| async move { fetch_issues(credentials.as_ref()).await },
+                    Msg::Loaded,
+                );
                 false
             }
             Msg::Loaded(issues) => {
@@ -140,13 +139,11 @@ impl Component for PortUsageIssuesPage {
             }
             Msg::Delete(usages) => {
                 self.deleting = true;
-                let scope = ctx.link().clone();
-                spawn_local(async move {
-                    let credentials = get_credentials(&scope);
-                    scope.send_message(Msg::Deleted(
-                        delete_broken(credentials.as_ref(), usages).await,
-                    ));
-                });
+                request(
+                    ctx.link(),
+                    move |credentials| async move { delete_broken(credentials.as_ref(), usages).await },
+                    Msg::Deleted,
+                );
                 true
             }
             Msg::Deleted(result) => {

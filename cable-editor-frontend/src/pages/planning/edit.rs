@@ -4,6 +4,7 @@ use crate::components::load::Load;
 use crate::components::page_layout::{PageLayout, object_title};
 use crate::components::unsaved::Unsaved;
 use crate::graphql::authenticated::port_label;
+use crate::util::request;
 use crate::{
     components::{
         links::{CableLink, PanelLink, SchachtLink},
@@ -17,7 +18,7 @@ use crate::{
     },
     icons::{IconLink, IconUnlink},
     pages::router::AppRoute,
-    util::{get_credentials, get_role, toast_error, toast_success},
+    util::{get_role, toast_error, toast_success},
 };
 use cable_editor_common::ObjectKind;
 use patternfly_yew::prelude::{
@@ -26,10 +27,7 @@ use patternfly_yew::prelude::{
     TableHeader, TextInput, Title,
 };
 use std::{collections::HashMap, rc::Rc};
-use yew::{
-    Callback, Component, Context, Html, Properties, html, html::IntoPropValue, html_nested,
-    platform::spawn_local,
-};
+use yew::{Callback, Component, Context, Html, Properties, html, html::IntoPropValue, html_nested};
 use yew_nested_router::prelude::RouterContext;
 
 #[derive(Properties, PartialEq, Clone)]
@@ -174,15 +172,13 @@ impl Component for EditPlan {
             Msg::FetchData => {
                 self.details = Load::Pending;
                 let plan_id = ctx.props().plan_id;
-                let scope = ctx.link().clone();
-                spawn_local(async move {
-                    let credentials = get_credentials(&scope);
-                    scope.send_message(
-                        PlanDetails::fetch(credentials.as_ref(), plan_id)
-                            .await
-                            .map_or_else(Msg::Error, Msg::DataFetched),
-                    );
-                });
+                request(
+                    ctx.link(),
+                    move |credentials| async move {
+                        PlanDetails::fetch(credentials.as_ref(), plan_id).await
+                    },
+                    |result| result.map_or_else(Msg::Error, Msg::DataFetched),
+                );
                 true
             }
             Msg::DataFetched(Some(data)) => {
@@ -205,18 +201,18 @@ impl Component for EditPlan {
                 self.saving = true;
                 let plan_id = ctx.props().plan_id;
                 let name = self.edit_name.clone();
-                let scope = ctx.link().clone();
-                spawn_local(async move {
-                    let credentials = get_credentials(&scope);
-                    scope.send_message(
-                        PlanDetails::update_name(credentials.as_ref(), plan_id, name)
-                            .await
-                            .map_or_else(
-                                |error| Msg::ActionFailed(Action::SaveName, error),
-                                Msg::Saved,
-                            ),
-                    );
-                });
+                request(
+                    ctx.link(),
+                    move |credentials| async move {
+                        PlanDetails::update_name(credentials.as_ref(), plan_id, name).await
+                    },
+                    |result| {
+                        result.map_or_else(
+                            |error| Msg::ActionFailed(Action::SaveName, error),
+                            Msg::Saved,
+                        )
+                    },
+                );
                 true
             }
             Msg::AskImplement => {
@@ -235,18 +231,18 @@ impl Component for EditPlan {
             Msg::ImplementPlan => {
                 self.saving = true;
                 let plan_id = ctx.props().plan_id;
-                let scope = ctx.link().clone();
-                spawn_local(async move {
-                    let credentials = get_credentials(&scope);
-                    scope.send_message(
-                        PlanDetails::implement(credentials.as_ref(), plan_id)
-                            .await
-                            .map_or_else(
-                                |error| Msg::ActionFailed(Action::Implement, error),
-                                |_| Msg::Implemented,
-                            ),
-                    );
-                });
+                request(
+                    ctx.link(),
+                    move |credentials| async move {
+                        PlanDetails::implement(credentials.as_ref(), plan_id).await
+                    },
+                    |result| {
+                        result.map_or_else(
+                            |error| Msg::ActionFailed(Action::Implement, error),
+                            |_| Msg::Implemented,
+                        )
+                    },
+                );
                 true
             }
             Msg::Saved(data) => {
@@ -293,18 +289,18 @@ impl Component for EditPlan {
             Msg::SetNetboxActive => {
                 self.saving = true;
                 let plan_id = ctx.props().plan_id;
-                let scope = ctx.link().clone();
-                spawn_local(async move {
-                    let credentials = get_credentials(&scope);
-                    scope.send_message(
-                        PlanDetails::set_netbox_active(credentials.as_ref(), plan_id)
-                            .await
-                            .map_or_else(
-                                |error| Msg::ActionFailed(Action::ActivateInNetbox, error),
-                                Msg::NetboxActivated,
-                            ),
-                    );
-                });
+                request(
+                    ctx.link(),
+                    move |credentials| async move {
+                        PlanDetails::set_netbox_active(credentials.as_ref(), plan_id).await
+                    },
+                    |result| {
+                        result.map_or_else(
+                            |error| Msg::ActionFailed(Action::ActivateInNetbox, error),
+                            Msg::NetboxActivated,
+                        )
+                    },
+                );
                 true
             }
             Msg::NetboxActivated(data) => {

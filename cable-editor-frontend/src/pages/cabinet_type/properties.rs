@@ -5,6 +5,7 @@
 use crate::components::load::Load;
 use crate::components::save_actions::SaveActions;
 use crate::components::select::Select;
+use crate::util::request;
 use crate::{
     components::{
         dialog::confirm_delete,
@@ -237,13 +238,11 @@ impl CabinetTypeProperties {
             ctx.link().send_message(Msg::Loaded(Ok(None)));
             return;
         };
-        let scope = ctx.link().clone();
-        let credentials = get_credentials(&scope);
-        spawn_local(async move {
-            scope.send_message(Msg::Loaded(
-                fetch_schacht_typ(credentials.as_ref(), id).await,
-            ));
-        });
+        request(
+            ctx.link(),
+            move |credentials| async move { fetch_schacht_typ(credentials.as_ref(), id).await },
+            Msg::Loaded,
+        );
     }
 
     fn is_new(&self, ctx: &Context<Self>) -> bool {
@@ -304,19 +303,21 @@ impl CabinetTypeProperties {
         };
         self.saving = true;
         let scope = ctx.link().clone();
-        let credentials = get_credentials(&scope);
         let typ = ctx.props().typ;
-        spawn_local(async move {
-            let result = match typ {
-                IdOrNew::Id(id) => update_schacht_typ(credentials.as_ref(), id, input)
-                    .await
-                    .map(|()| None),
-                IdOrNew::Temporary(_) => create_schacht_typ(credentials.as_ref(), input)
-                    .await
-                    .map(Some),
-            };
-            scope.send_message(Msg::Done(result));
-        });
+        request(
+            &scope,
+            move |credentials| async move {
+                match typ {
+                    IdOrNew::Id(id) => update_schacht_typ(credentials.as_ref(), id, input)
+                        .await
+                        .map(|()| None),
+                    IdOrNew::Temporary(_) => create_schacht_typ(credentials.as_ref(), input)
+                        .await
+                        .map(Some),
+                }
+            },
+            Msg::Done,
+        );
     }
 
     fn read_icon(&self, ctx: &Context<Self>) {

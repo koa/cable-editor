@@ -1,4 +1,5 @@
 use crate::components::load::Load;
+use crate::util::request;
 use crate::{
     components::{
         links::{CableLink, SchachtLink},
@@ -12,15 +13,13 @@ use crate::{
         list_cables::{CableListEntry, fetch_cables_list},
     },
     pages::router::{MapSelection, PlanView},
-    util::{get_credentials, get_role},
+    util::get_role,
 };
 use patternfly_yew::prelude::{
     ButtonVariant, Cell, CellContext, TableColumn, TableEntryRenderer, TableHeader,
 };
 use std::{cmp::Ordering, rc::Rc};
-use yew::{
-    Component, Context, Html, html, html::IntoPropValue, html_nested, platform::spawn_local,
-};
+use yew::{Component, Context, Html, html, html::IntoPropValue, html_nested};
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum Columns {
@@ -119,12 +118,11 @@ impl Component for ListOfCables {
     fn update(&mut self, ctx: &Context<Self>, msg: Self::Message) -> bool {
         match msg {
             Msg::Fetch => {
-                let scope = ctx.link().clone();
-                let credentials = get_credentials(&scope);
-                spawn_local(async move {
-                    let cables = fetch_cables_list(credentials.as_ref()).await;
-                    scope.send_message(Msg::Loaded(cables));
-                });
+                request(
+                    ctx.link(),
+                    move |credentials| async move { fetch_cables_list(credentials.as_ref()).await },
+                    Msg::Loaded,
+                );
                 false
             }
             Msg::Loaded(cables) => {

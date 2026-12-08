@@ -3,6 +3,7 @@
 
 use crate::components::dialog::FormDialog;
 use crate::components::load::Load;
+use crate::util::request;
 use crate::{
     components::{
         dialog::ask_delete,
@@ -169,10 +170,11 @@ impl Component for ListOfOwners {
         let scope = ctx.link().clone();
         match msg {
             Msg::Load => {
-                let credentials = get_credentials(&scope);
-                spawn_local(async move {
-                    scope.send_message(Msg::Loaded(fetch_owner_list(credentials.as_ref()).await));
-                });
+                request(
+                    &scope,
+                    move |credentials| async move { fetch_owner_list(credentials.as_ref()).await },
+                    Msg::Loaded,
+                );
                 false
             }
             Msg::Loaded(owners) => {

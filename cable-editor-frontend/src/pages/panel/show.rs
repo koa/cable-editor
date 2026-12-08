@@ -5,6 +5,7 @@ use crate::components::table::ListTable;
 use crate::graphql::authenticated::current_user::Role;
 use crate::graphql::authenticated::list_plans::BASELINE_PLAN_ID;
 use crate::graphql::authenticated::{local_time, port_label};
+use crate::util::request;
 use crate::util::{get_role, is_wide_screen};
 use crate::{
     components::{
@@ -23,7 +24,6 @@ use crate::{
     },
     icons::IconLink,
     pages::router::{PanelView, PlanView},
-    util::get_credentials,
 };
 use cable_editor_common::ObjectKind;
 use patternfly_yew::prelude::{
@@ -31,10 +31,7 @@ use patternfly_yew::prelude::{
     TableColumn, TableEntryRenderer, TableHeader, Title,
 };
 use std::rc::Rc;
-use yew::{
-    Callback, Component, Context, Html, Properties, classes, html, html_nested,
-    platform::spawn_local,
-};
+use yew::{Callback, Component, Context, Html, Properties, classes, html, html_nested};
 
 #[derive(Properties, PartialEq, Clone)]
 pub struct ShowPanelProps {
@@ -73,24 +70,21 @@ impl Component for ShowPanel {
         match msg {
             Msg::FetchData => {
                 self.data = Load::Pending;
-                let scope = ctx.link().clone();
-                let credentials = get_credentials(ctx.link());
                 let plan_id = self.plan_id;
                 let panel_id = self.panel_id;
-
-                spawn_local(async move {
-                    scope.send_message(
-                        match PlannedPanelOverview::fetch(credentials.as_ref(), plan_id, panel_id)
-                            .await
-                        {
-                            Ok(Some((_plan, panel))) => Msg::DataFetched(panel),
-                            Ok(None) => {
-                                Msg::Error(FrontendError::not_found(ObjectKind::Panel, panel_id))
-                            }
-                            Err(error) => Msg::Error(error),
-                        },
-                    );
-                });
+                request(
+                    ctx.link(),
+                    move |credentials| async move {
+                        PlannedPanelOverview::fetch(credentials.as_ref(), plan_id, panel_id).await
+                    },
+                    move |result| match result {
+                        Ok(Some((_plan, panel))) => Msg::DataFetched(panel),
+                        Ok(None) => {
+                            Msg::Error(FrontendError::not_found(ObjectKind::Panel, panel_id))
+                        }
+                        Err(error) => Msg::Error(error),
+                    },
+                );
                 true
             }
             Msg::DataFetched(data) => {

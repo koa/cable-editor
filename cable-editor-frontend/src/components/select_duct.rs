@@ -1,16 +1,13 @@
 use crate::components::load::Load;
+use crate::util::request;
 use crate::{
     components::table::ListTable,
     error::FrontendError,
     graphql::authenticated::list_ducts::{DuctListEntry, fetch_duct_list},
-    util::get_credentials,
 };
 use patternfly_yew::prelude::{Cell, CellContext, TableColumn, TableEntryRenderer, TableHeader};
 use std::rc::Rc;
-use yew::{
-    Callback, Component, Context, Html, Properties, html, html::IntoPropValue, html_nested,
-    platform::spawn_local,
-};
+use yew::{Callback, Component, Context, Html, Properties, html, html::IntoPropValue, html_nested};
 
 #[derive(Debug, Default)]
 pub struct SelectDuct {
@@ -90,14 +87,11 @@ impl Component for SelectDuct {
 
     fn rendered(&mut self, ctx: &Context<Self>, first_render: bool) {
         if first_render {
-            let scope = ctx.link().clone();
-            let credentials = get_credentials(&scope);
-            spawn_local(async move {
-                scope.send_message(match fetch_duct_list(credentials.as_ref()).await {
-                    Ok(data) => Msg::Data(data),
-                    Err(error) => Msg::Error(error),
-                });
-            });
+            request(
+                ctx.link(),
+                |credentials| async move { fetch_duct_list(credentials.as_ref()).await },
+                |result| result.map_or_else(Msg::Error, Msg::Data),
+            );
         }
     }
 }

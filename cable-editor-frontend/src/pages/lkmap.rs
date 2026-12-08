@@ -3,6 +3,7 @@
 //! the deliveries so far; below a map of the perimeter and what is delivered.
 
 use crate::components::load::Load;
+use crate::util::request;
 use crate::{
     components::{
         links::{DuctLink, SchachtLink},
@@ -249,10 +250,11 @@ impl Component for Leitungskataster {
         let scope = ctx.link().clone();
         match msg {
             Msg::Load => {
-                let credentials = get_credentials(&scope);
-                spawn_local(async move {
-                    scope.send_message(Msg::Loaded(fetch_lkmap_export(credentials.as_ref()).await));
-                });
+                request(
+                    &scope,
+                    move |credentials| async move { fetch_lkmap_export(credentials.as_ref()).await },
+                    Msg::Loaded,
+                );
                 false
             }
             Msg::Loaded(export) => {

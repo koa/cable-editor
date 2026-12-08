@@ -1,20 +1,19 @@
 use crate::components::dialog::FormDialog;
 use crate::components::load::Load;
 use crate::components::page_layout::PageLayout;
+use crate::util::request;
 use crate::{
     components::{plan_link::PlanNameLink, table::ListTable},
     error::FrontendError,
     graphql::authenticated::{current_user::Role, list_plans::PlanListEntry},
-    util::{get_backdrop, get_credentials, get_role, toast_error, toast_success},
+    util::{get_backdrop, get_role, toast_error, toast_success},
 };
 use patternfly_yew::prelude::{
     Backdrop, Button, ButtonVariant, Cell, CellContext, Color, FormGroup, Label, LabelIcon,
     ModalVariant, PopoverBody, TableColumn, TableEntryRenderer, TableHeader, TextInput,
 };
 use std::rc::Rc;
-use yew::{
-    Callback, Component, Context, Html, Properties, html, html_nested, platform::spawn_local,
-};
+use yew::{Callback, Component, Context, Html, Properties, html, html_nested};
 
 pub struct ListOfPlannings {
     data: Load<Rc<Vec<PlanListEntry>>>,
@@ -57,14 +56,11 @@ impl Component for ListOfPlannings {
                 true
             }
             Msg::Refresh => {
-                let scope = ctx.link().clone();
-                spawn_local(async move {
-                    scope.send_message(
-                        PlanListEntry::fetch(get_credentials(&scope).as_ref())
-                            .await
-                            .map_or_else(Msg::Error, Msg::Data),
-                    );
-                });
+                request(
+                    ctx.link(),
+                    move |credentials| async move { PlanListEntry::fetch(credentials.as_ref()).await },
+                    |result| result.map_or_else(Msg::Error, Msg::Data),
+                );
                 false
             }
         }
@@ -204,16 +200,14 @@ impl Component for NewPlanDialog {
             NewPlanMsg::Create => {
                 if self.can_create() {
                     self.saving = true;
-                    let scope = ctx.link().clone();
-                    let credentials = get_credentials(&scope);
                     let name = self.name.trim().to_string();
-                    spawn_local(async move {
-                        scope.send_message(
-                            PlanListEntry::create(credentials.as_ref(), name)
-                                .await
-                                .map_or_else(NewPlanMsg::Failed, |()| NewPlanMsg::Created),
-                        );
-                    });
+                    request(
+                        ctx.link(),
+                        move |credentials| async move {
+                            PlanListEntry::create(credentials.as_ref(), name).await
+                        },
+                        |result| result.map_or_else(NewPlanMsg::Failed, |()| NewPlanMsg::Created),
+                    );
                 }
             }
             NewPlanMsg::Created => {

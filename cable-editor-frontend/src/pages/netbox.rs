@@ -2,11 +2,12 @@
 //! run with its issues or error, and a sync right away.
 
 use crate::components::load::Load;
+use crate::util::request;
 use crate::{
     components::{netbox::view_issues, page_layout::PageLayout, plan_link::PlanNameLink},
     error::{FrontendError, ServerError},
     graphql::authenticated::netbox_sync::{NetboxSync, NetboxSyncError, NetboxSyncState},
-    util::{get_credentials, toast_error, toast_success},
+    util::{toast_error, toast_success},
 };
 use cable_editor_common::{ErrorOrigin, UserError};
 use gloo_timers::callback::Interval;
@@ -15,7 +16,7 @@ use patternfly_yew::prelude::{
     Level, Title,
 };
 use serde::Deserialize;
-use yew::{Component, Context, Html, Properties, html, platform::spawn_local};
+use yew::{Component, Context, Html, Properties, html};
 
 /// How often the page asks again while a run is due, in milliseconds
 const REFRESH_MS: u32 = 5_000;
@@ -57,11 +58,11 @@ impl Component for NetboxPage {
     fn update(&mut self, ctx: &Context<Self>, msg: Self::Message) -> bool {
         match msg {
             Msg::Fetch => {
-                let scope = ctx.link().clone();
-                spawn_local(async move {
-                    let credentials = get_credentials(&scope);
-                    scope.send_message(Msg::Loaded(NetboxSync::fetch(credentials.as_ref()).await));
-                });
+                request(
+                    ctx.link(),
+                    move |credentials| async move { NetboxSync::fetch(credentials.as_ref()).await },
+                    Msg::Loaded,
+                );
                 false
             }
             Msg::Loaded(sync) => {
@@ -78,11 +79,11 @@ impl Component for NetboxPage {
             }
             Msg::Start => {
                 self.starting = true;
-                let scope = ctx.link().clone();
-                spawn_local(async move {
-                    let credentials = get_credentials(&scope);
-                    scope.send_message(Msg::Started(NetboxSync::start(credentials.as_ref()).await));
-                });
+                request(
+                    ctx.link(),
+                    move |credentials| async move { NetboxSync::start(credentials.as_ref()).await },
+                    Msg::Started,
+                );
                 true
             }
             Msg::Started(result) => {

@@ -3,9 +3,8 @@ use crate::components::menu::{BreadcrumbItem, MenuDropdown, MenuEntry, view_load
 use crate::error::FrontendError;
 use crate::graphql::authenticated::list_plans::PlanListEntry;
 use crate::pages::router::{AppRoute, PlanView};
-use crate::util::get_credentials;
+use crate::util::request;
 use std::borrow::Cow;
-use yew::platform::spawn_local;
 use yew::{Component, Context, Html, Properties, html};
 
 pub struct ListPlan {
@@ -38,15 +37,11 @@ impl Component for ListPlan {
     fn update(&mut self, ctx: &Context<Self>, msg: Self::Message) -> bool {
         match msg {
             Msg::FetchPlans => {
-                let scope = ctx.link().clone();
-                let credentials = get_credentials(&scope);
-                spawn_local(async move {
-                    scope.send_message(
-                        PlanListEntry::fetch(credentials.as_ref())
-                            .await
-                            .map_or_else(Msg::Error, Msg::UpdatePlanList),
-                    );
-                });
+                request(
+                    ctx.link(),
+                    move |credentials| async move { PlanListEntry::fetch(credentials.as_ref()).await },
+                    |result| result.map_or_else(Msg::Error, Msg::UpdatePlanList),
+                );
                 false
             }
 

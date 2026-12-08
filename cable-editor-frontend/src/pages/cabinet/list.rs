@@ -1,5 +1,6 @@
 use crate::components::load::Load;
 use crate::components::page_layout::PageLayout;
+use crate::util::request;
 use crate::{
     components::{
         links::SchachtLink,
@@ -12,7 +13,7 @@ use crate::{
         list_schacht::{SchachtListEntry, fetch_schacht_list},
     },
     pages::router::{MapSelection, PlanView},
-    util::{get_credentials, get_role},
+    util::get_role,
 };
 use patternfly_yew::prelude::{
     ButtonVariant, Cell, CellContext, TableColumn, TableEntryRenderer, TableHeader,
@@ -22,7 +23,6 @@ use yew::{
     Component, Context, Html, Properties, html,
     html::{IntoPropValue, Scope},
     html_nested,
-    platform::spawn_local,
 };
 
 pub struct ListOfCabinets {
@@ -103,13 +103,11 @@ impl ListOfCabinets {
 }
 
 fn fetch_data(scope: Scope<ListOfCabinets>) {
-    let credentials = get_credentials(&scope);
-    spawn_local(async move {
-        scope.send_message(match fetch_schacht_list(credentials.as_ref()).await {
-            Ok(data) => Msg::Data(data),
-            Err(error) => Msg::Error(error),
-        });
-    })
+    request(
+        &scope,
+        |credentials| async move { fetch_schacht_list(credentials.as_ref()).await },
+        |result| result.map_or_else(Msg::Error, Msg::Data),
+    );
 }
 
 impl SortableRow<Columns> for SchachtListEntry {

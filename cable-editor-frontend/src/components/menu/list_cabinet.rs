@@ -3,9 +3,8 @@ use crate::components::menu::{BreadcrumbItem, MenuDropdown, MenuEntry, MenuEntry
 use crate::error::FrontendError;
 use crate::graphql::authenticated::list_schacht::{SchachtListEntry, fetch_schacht_list};
 use crate::pages::router::{AppRoute, CabinetView, PanelView, PlanView};
-use crate::util::get_credentials;
+use crate::util::request;
 use std::borrow::Cow;
-use yew::platform::spawn_local;
 use yew::{Component, Context, Html, Properties, html};
 
 pub struct ListCabinet {
@@ -45,15 +44,11 @@ impl Component for ListCabinet {
                 if let Load::Failed(_) = self.loaded_cabinets {
                     self.loaded_cabinets = Load::Pending;
                 }
-                let scope = ctx.link().clone();
-                let credentials = get_credentials(&scope);
-                spawn_local(async move {
-                    scope.send_message(
-                        fetch_schacht_list(credentials.as_ref())
-                            .await
-                            .map_or_else(Msg::Error, Msg::UpdateCabinetList),
-                    );
-                });
+                request(
+                    ctx.link(),
+                    move |credentials| async move { fetch_schacht_list(credentials.as_ref()).await },
+                    |result| result.map_or_else(Msg::Error, Msg::UpdateCabinetList),
+                );
                 false
             }
             Msg::Error(error) => {
