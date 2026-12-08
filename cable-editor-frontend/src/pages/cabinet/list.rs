@@ -11,7 +11,7 @@ use crate::{
     util::{get_credentials, get_role},
 };
 use patternfly_yew::prelude::{
-    Cell, CellContext, TableColumn, TableEntryRenderer, TableHeader, TableHeaderSortBy,
+    Cell, CellContext, Order, TableColumn, TableEntryRenderer, TableHeader, TableHeaderSortBy,
 };
 use std::rc::Rc;
 use yew::{
@@ -53,6 +53,7 @@ impl Component for ListOfCabinets {
         match msg {
             Msg::Data(data) => {
                 self.data = Load::Loaded(Rc::new(data.into_vec()));
+                self.sort_data();
                 true
             }
             Msg::Error(error) => {
@@ -61,6 +62,7 @@ impl Component for ListOfCabinets {
             }
             Msg::OnSort(sort) => {
                 self.sort = Some(sort);
+                self.sort_data();
                 true
             }
         }
@@ -107,6 +109,25 @@ impl ListOfCabinets {
                 </>
             }
         })
+    }
+}
+
+impl ListOfCabinets {
+    fn sort_data(&mut self) {
+        let (Some(sort), Load::Loaded(data)) = (&self.sort, &mut self.data) else {
+            return;
+        };
+        Rc::make_mut(data).sort_by(|a, b| {
+            let ordering = match sort.index {
+                Columns::Name => a.name.cmp(&b.name),
+                Columns::Cabinets => a.root_panels.len().cmp(&b.root_panels.len()),
+            };
+            if sort.order == Order::Descending {
+                ordering.reverse()
+            } else {
+                ordering
+            }
+        });
     }
 }
 
