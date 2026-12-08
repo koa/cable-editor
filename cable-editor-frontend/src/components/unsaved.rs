@@ -12,20 +12,21 @@
 //! A page with changes that aren't stored yet holds an `Unsaved` and says so after every render.
 //! Navigation a page starts itself (`util::navigate`, after saving or deleting) isn't asked about.
 use gloo_events::{EventListener, EventListenerOptions, EventListenerPhase};
-use patternfly_yew::prelude::{
-    Backdrop, Backdropper, Bullseye, Button, ButtonVariant, Modal, ModalVariant,
-};
+use patternfly_yew::prelude::Backdropper;
 use std::{cell::Cell, cell::RefCell, rc::Rc};
 use wasm_bindgen::JsCast;
 use web_sys::{
     BeforeUnloadEvent, Element, Event, HtmlAnchorElement, HtmlElement, MouseEvent, PopStateEvent,
 };
 use yew::{
-    BaseComponent, Callback, Children, Component, Context, ContextProvider, Html, Properties,
-    function_component, html, html::Scope,
+    BaseComponent, Callback, Children, Component, Context, ContextProvider, Html, Properties, html,
+    html::Scope,
 };
 
-use crate::util::get_backdrop;
+use crate::{
+    components::dialog::{Confirmation, open_confirmation},
+    util::get_backdrop,
+};
 
 #[derive(Default)]
 struct State {
@@ -253,17 +254,11 @@ fn go_to(url: &str, replace: bool) {
 fn ask(state: &Rc<State>, backdropper: &Backdropper, leave: impl Fn() + 'static) {
     let on_discard = {
         let state = state.clone();
-        let backdropper = backdropper.clone();
         Callback::from(move |()| {
-            backdropper.close();
             state.leaving.set(true);
             leave();
             state.leaving.set(false);
         })
-    };
-    let on_keep = {
-        let backdropper = backdropper.clone();
-        Callback::from(move |()| backdropper.close())
     };
     // The click never reached an open menu, losing the focus closes it
     if let Some(element) = gloo_utils::document()
@@ -272,38 +267,11 @@ fn ask(state: &Rc<State>, backdropper: &Backdropper, leave: impl Fn() + 'static)
     {
         let _ = element.blur();
     }
-    backdropper.open(Backdrop::new(html! {
-        <UnsavedDialog {on_discard} {on_keep}/>
-    }));
-}
-
-#[derive(Properties, PartialEq)]
-struct UnsavedDialogProps {
-    on_discard: Callback<()>,
-    on_keep: Callback<()>,
-}
-
-#[function_component]
-fn UnsavedDialog(props: &UnsavedDialogProps) -> Html {
-    let footer = html! {
-        <>
-            <Button
-                label="Verwerfen"
-                onclick={props.on_discard.reform(|_| ())}
-                variant={ButtonVariant::Danger}
-            />
-            <Button
-                label="Weiter bearbeiten"
-                onclick={props.on_keep.reform(|_| ())}
-                variant={ButtonVariant::Link}
-            />
-        </>
-    };
-    html! {
-        <Bullseye>
-            <Modal title="Änderungen verwerfen?" variant={ModalVariant::Small} {footer}>
-                <p>{"Die Änderungen auf dieser Seite sind nicht gespeichert und gehen verloren."}</p>
-            </Modal>
-        </Bullseye>
-    }
+    let confirmation = Confirmation::new(
+        "Änderungen verwerfen?",
+        "Die Änderungen auf dieser Seite sind nicht gespeichert und gehen verloren.",
+        "Verwerfen",
+    )
+    .with_cancel("Weiter bearbeiten");
+    open_confirmation(backdropper, confirmation, on_discard);
 }

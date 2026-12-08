@@ -1,6 +1,7 @@
 //! The owners of Schächte and ducts (see docs/stammdaten.md): readable by everyone, changed by
 //! admins, as the owner is the Datenherr of the delivery to the Leitungskataster.
 
+use crate::components::dialog::FormDialog;
 use crate::components::load::Load;
 use crate::{
     components::{
@@ -20,12 +21,10 @@ use crate::{
     util::{get_backdrop, get_credentials, get_role, toast_error, toast_success},
 };
 use patternfly_yew::prelude::{
-    ActionGroup, Backdrop, Bullseye, Button, ButtonType, ButtonVariant, Cell, CellContext,
-    Checkbox, CheckboxState, Color, Form, FormGroup, Icon, Label, MenuToggleVariant, Modal,
-    ModalVariant, TableColumn, TableEntryRenderer, TableHeader, TextInput,
+    Backdrop, Button, ButtonVariant, Cell, CellContext, Checkbox, CheckboxState, Color, FormGroup,
+    Icon, Label, MenuToggleVariant, TableColumn, TableEntryRenderer, TableHeader, TextInput,
 };
 use std::rc::Rc;
-use web_sys::SubmitEvent;
 use yew::{
     Callback, Component, Context, Html, Properties, html, html::IntoPropValue, html_nested,
     platform::spawn_local,
@@ -394,52 +393,42 @@ impl Component for OwnerDialog {
 
     fn view(&self, ctx: &Context<Self>) -> Html {
         let link = ctx.link();
-        let onsubmit = link.callback(|e: SubmitEvent| {
-            e.prevent_default();
-            DialogMsg::Save
-        });
-        let oncancel = ctx.props().oncancel.reform(|_| ());
         let checked = if self.not_released {
             CheckboxState::Checked
         } else {
             CheckboxState::Unchecked
         };
+        let props = ctx.props();
         html! {
-            <Bullseye>
-                <Modal
-                    title={ctx.props().title}
-                    variant={ModalVariant::Medium}
-                    onclose={ctx.props().oncancel.reform(|_| ())}
-                >
-                    <Form {onsubmit}>
-                        <FormGroup label="Name" required=true>
-                            <TextInput
-                                value={self.name.clone()}
-                                onchange={link.callback(DialogMsg::Name)}
-                                required=true
-                                autofocus=true
-                            />
-                        </FormGroup>
-                        <FormGroup label="Name in der Lieferung an den Leitungskataster">
-                            <TextInput
-                                value={if self.not_released { NAME_NOT_RELEASED.to_string() } else { self.lk_name.clone() }}
-                                onchange={link.callback(DialogMsg::LkName)}
-                                placeholder="wie der Name"
-                                disabled={self.not_released}
-                            />
-                            <Checkbox
-                                label="Name nicht freigeben"
-                                {checked}
-                                onchange={link.callback(|state: CheckboxState| DialogMsg::NotReleased(state == CheckboxState::Checked))}
-                            />
-                        </FormGroup>
-                        <ActionGroup>
-                            <Button label={if ctx.props().is_new { "Anlegen" } else { "Speichern" }} variant={ButtonVariant::Primary} r#type={ButtonType::Submit} disabled={!self.can_save(ctx)}/>
-                            <Button label="Abbrechen" variant={ButtonVariant::Link} onclick={oncancel}/>
-                        </ActionGroup>
-                    </Form>
-                </Modal>
-            </Bullseye>
+            <FormDialog
+                title={props.title}
+                submit={if props.is_new { "Anlegen" } else { "Speichern" }}
+                can_submit={self.can_save(ctx)}
+                on_submit={link.callback(|()| DialogMsg::Save)}
+                on_cancel={props.oncancel.clone()}
+            >
+                <FormGroup label="Name" required=true>
+                    <TextInput
+                        value={self.name.clone()}
+                        onchange={link.callback(DialogMsg::Name)}
+                        required=true
+                        autofocus=true
+                    />
+                </FormGroup>
+                <FormGroup label="Name in der Lieferung an den Leitungskataster">
+                    <TextInput
+                        value={if self.not_released { NAME_NOT_RELEASED.to_string() } else { self.lk_name.clone() }}
+                        onchange={link.callback(DialogMsg::LkName)}
+                        placeholder="wie der Name"
+                        disabled={self.not_released}
+                    />
+                    <Checkbox
+                        label="Name nicht freigeben"
+                        {checked}
+                        onchange={link.callback(|state: CheckboxState| DialogMsg::NotReleased(state == CheckboxState::Checked))}
+                    />
+                </FormGroup>
+            </FormDialog>
         }
     }
 }

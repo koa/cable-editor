@@ -1,8 +1,9 @@
 use crate::util::get_backdrop;
 use patternfly_yew::prelude::{
-    Backdrop, Backdropper, Bullseye, Button, ButtonVariant, Modal, ModalVariant,
+    ActionGroup, Backdrop, Backdropper, Bullseye, Button, ButtonType, ButtonVariant, Form, Modal,
+    ModalVariant,
 };
-use web_sys::MouseEvent;
+use web_sys::{MouseEvent, SubmitEvent};
 use yew::{
     AttrValue, BaseComponent, Callback, Html, Properties, function_component, html, html::Scope,
 };
@@ -34,11 +35,10 @@ pub fn confirm_delete_all(
     let Some(backdropper) = get_backdrop(scope) else {
         return Callback::noop();
     };
-    let text = AttrValue::from(format!(
-        "{count} {kinds} werden gelöscht. Das lässt sich nicht rückgängig machen."
-    ));
+    let text = format!("{count} {kinds} werden gelöscht. Das lässt sich nicht rückgängig machen.");
+    let confirmation = Confirmation::delete(kinds, text);
     Callback::from(move |_| {
-        open_confirmation(&backdropper, kinds, text.clone(), on_confirm.clone());
+        open_confirmation(&backdropper, confirmation.clone(), on_confirm.clone());
     })
 }
 
@@ -61,14 +61,64 @@ fn open_delete_confirmation(
     on_confirm: Callback<()>,
 ) {
     let text = format!("{kind} „{name}“ wird gelöscht. Das lässt sich nicht rückgängig machen.");
-    open_confirmation(backdropper, kind, text.into(), on_confirm);
+    open_confirmation(backdropper, Confirmation::delete(kind, text), on_confirm);
 }
 
-/// `kind` names what is deleted in the title, `text` says what happens.
-fn open_confirmation(
+/// What a confirmation asks (docs/frontend-konventionen.md, section 1): the title repeats the
+/// action's verb as a question („Planung abschliessen?“), the text says what happens, the
+/// confirming button names the action („Abschliessen“, Danger), the other one „Abbrechen“.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Confirmation {
+    pub title: AttrValue,
+    pub text: AttrValue,
+    pub action: AttrValue,
+    pub cancel: AttrValue,
+}
+
+impl Confirmation {
+    pub fn new(
+        title: impl Into<AttrValue>,
+        text: impl Into<AttrValue>,
+        action: impl Into<AttrValue>,
+    ) -> Self {
+        Self {
+            title: title.into(),
+            text: text.into(),
+            action: action.into(),
+            cancel: AttrValue::Static("Abbrechen"),
+        }
+    }
+
+    /// Deleting `kind`, e.g. "Schacht": „Schacht löschen?“, „Löschen“.
+    fn delete(kind: &str, text: impl Into<AttrValue>) -> Self {
+        Self::new(format!("{kind} löschen?"), text, "Löschen")
+    }
+
+    /// Another label for the button keeping things as they are, e.g. „Weiter bearbeiten“.
+    pub fn with_cancel(self, cancel: impl Into<AttrValue>) -> Self {
+        Self {
+            cancel: cancel.into(),
+            ..self
+        }
+    }
+}
+
+/// Asks in the page's backdrop and calls `on_confirm` only when confirmed, e.g. from a message
+/// handler. A delete button takes `confirm_delete` instead.
+pub fn ask(
+    scope: &Scope<impl BaseComponent>,
+    confirmation: Confirmation,
+    on_confirm: Callback<()>,
+) {
+    if let Some(backdropper) = get_backdrop(scope) {
+        open_confirmation(&backdropper, confirmation, on_confirm);
+    }
+}
+
+/// Opens the confirmation in `backdropper`; either button closes it.
+pub fn open_confirmation(
     backdropper: &Backdropper,
-    kind: &'static str,
-    text: AttrValue,
+    confirmation: Confirmation,
     on_confirm: Callback<()>,
 ) {
     let on_confirm = {
@@ -83,33 +133,34 @@ fn open_confirmation(
         Callback::from(move |()| backdropper.close())
     };
     backdropper.open(Backdrop::new(html! {
-        <DeleteConfirmationDialog {kind} {text} {on_confirm} {on_cancel}/>
+        <ConfirmationDialog {confirmation} {on_confirm} {on_cancel}/>
     }));
 }
 
-/// Asks before deleting, opened by `confirm_delete`.
 #[derive(Debug, Clone, PartialEq, Properties)]
-pub struct DeleteConfirmationDialogProperties {
-    pub kind: &'static str,
-    /// What happens, naming what is deleted
-    pub text: AttrValue,
-    #[prop_or_default]
-    pub on_confirm: Callback<()>,
-    #[prop_or_default]
-    pub on_cancel: Callback<()>,
+struct ConfirmationDialogProperties {
+    confirmation: Confirmation,
+    on_confirm: Callback<()>,
+    on_cancel: Callback<()>,
 }
 
 #[function_component]
-pub fn DeleteConfirmationDialog(props: &DeleteConfirmationDialogProperties) -> Html {
+fn ConfirmationDialog(props: &ConfirmationDialogProperties) -> Html {
+    let Confirmation {
+        title,
+        text,
+        action,
+        cancel,
+    } = props.confirmation.clone();
     let footer = html! {
         <>
             <Button
-                label="Löschen"
+                label={action.to_string()}
                 onclick={props.on_confirm.reform(|_| ())}
                 variant={ButtonVariant::Danger}
             />
             <Button
-                label="Abbrechen"
+                label={cancel.to_string()}
                 onclick={props.on_cancel.reform(|_| ())}
                 variant={ButtonVariant::Link}
             />
@@ -118,11 +169,68 @@ pub fn DeleteConfirmationDialog(props: &DeleteConfirmationDialogProperties) -> H
     html! {
         <Bullseye>
             <Modal
-                title={format!("{} löschen?", props.kind)}
+                title={title.to_string()}
                 variant={ModalVariant::Small}
                 {footer}
+                onclose={props.on_cancel.reform(|_| ())}
             >
-                <p>{props.text.clone()}</p>
+                <p>{text}</p>
+            </Modal>
+        </Bullseye>
+    }
+}
+
+#[derive(Properties, PartialEq)]
+pub struct FormDialogProps {
+    pub title: AttrValue,
+    /// The submitting button: „Anlegen“, „Speichern“ or what it does („Etikett drucken“)
+    pub submit: AttrValue,
+    /// Whether the input is valid and changed (docs/frontend-konventionen.md, section 5); Enter
+    /// doesn't submit either without
+    pub can_submit: bool,
+    pub on_submit: Callback<()>,
+    /// „Abbrechen“ and Esc
+    pub on_cancel: Callback<()>,
+    #[prop_or(ModalVariant::Medium)]
+    pub variant: ModalVariant,
+    /// The form's groups
+    pub children: Html,
+}
+
+/// A dialog in the backdrop holding a form: Enter submits, „Abbrechen“ and Esc close it without
+/// asking. It doesn't know the toaster (the backdrop is outside of it), so the page that opened it
+/// reports success and failure.
+#[function_component]
+pub fn FormDialog(props: &FormDialogProps) -> Html {
+    let onsubmit = {
+        let (on_submit, can_submit) = (props.on_submit.clone(), props.can_submit);
+        Callback::from(move |event: SubmitEvent| {
+            event.prevent_default();
+            if can_submit {
+                on_submit.emit(());
+            }
+        })
+    };
+    let on_cancel = props.on_cancel.reform(|_| ());
+    html! {
+        <Bullseye>
+            <Modal
+                title={props.title.to_string()}
+                variant={props.variant}
+                onclose={props.on_cancel.reform(|_| ())}
+            >
+                <Form {onsubmit}>
+                    {props.children.clone()}
+                    <ActionGroup>
+                        <Button
+                            label={props.submit.to_string()}
+                            variant={ButtonVariant::Primary}
+                            r#type={ButtonType::Submit}
+                            disabled={!props.can_submit}
+                        />
+                        <Button label="Abbrechen" variant={ButtonVariant::Link} onclick={on_cancel}/>
+                    </ActionGroup>
+                </Form>
             </Modal>
         </Bullseye>
     }

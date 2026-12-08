@@ -1,3 +1,4 @@
+use crate::components::dialog::{Confirmation, ask};
 use crate::components::fiber::FiberNumber;
 use crate::components::load::Load;
 use crate::components::page_layout::{PageLayout, object_title};
@@ -16,13 +17,13 @@ use crate::{
     },
     icons::{IconLink, IconUnlink},
     pages::router::AppRoute,
-    util::{get_backdrop, get_credentials, get_role, toast_error, toast_success},
+    util::{get_credentials, get_role, toast_error, toast_success},
 };
 use cable_editor_common::ObjectKind;
 use patternfly_yew::prelude::{
-    ActionGroup, Backdrop, Bullseye, Button, ButtonVariant, Cell, CellContext, Color, Form,
-    FormGroup, Label, Level, Modal, ModalVariant, Panel, PanelMain, PanelMainBody, TableColumn,
-    TableEntryRenderer, TableHeader, TextInput, Title,
+    ActionGroup, Button, ButtonVariant, Cell, CellContext, Color, Form, FormGroup, Label, Level,
+    Panel, PanelMain, PanelMainBody, TableColumn, TableEntryRenderer, TableHeader, TextInput,
+    Title,
 };
 use std::{collections::HashMap, rc::Rc};
 use yew::{
@@ -219,37 +220,16 @@ impl Component for EditPlan {
                 true
             }
             Msg::AskImplement => {
-                if let Some(backdrop) = get_backdrop(ctx.link()) {
-                    let scope = ctx.link().clone();
-                    let on_confirm = {
-                        let bd = backdrop.clone();
-                        let scope = scope.clone();
-                        Callback::from(move |_| {
-                            bd.close();
-                            scope.send_message(Msg::ImplementPlan);
-                        })
-                    };
-                    let on_cancel = {
-                        let backdrop = backdrop.clone();
-                        Callback::from(move |_| backdrop.close())
-                    };
-
-                    backdrop.open(Backdrop::new(html! {
-                        <Bullseye>
-                            <Modal
-                                title="Planung abschliessen" 
-                                variant={ModalVariant::Small}
-                                footer={html!{
-                                    <>
-                                        <Button label="Abschliessen" variant={ButtonVariant::Danger} onclick={on_confirm}/>
-                                        <Button label="Abbrechen" variant={ButtonVariant::Link} onclick={on_cancel}/>
-                                    </>
-                                }}>
-                                <p>{"Möchten Sie diese Planung wirklich abschliessen? Die Änderungen werden aktiv und die Planung schreibgeschützt."}</p>
-                            </Modal>
-                        </Bullseye>
-                    }));
-                }
+                let confirmation = Confirmation::new(
+                    "Planung abschliessen?",
+                    "Die Änderungen der Planung werden in den Ist-Zustand übernommen, danach ist die Planung gelöscht. Das lässt sich nicht rückgängig machen.",
+                    "Abschliessen",
+                );
+                ask(
+                    ctx.link(),
+                    confirmation,
+                    ctx.link().callback(|()| Msg::ImplementPlan),
+                );
                 false
             }
             Msg::ImplementPlan => {
@@ -298,35 +278,16 @@ impl Component for EditPlan {
                 true
             }
             Msg::AskNetboxActive => {
-                if let Some(backdrop) = get_backdrop(ctx.link()) {
-                    let on_confirm = {
-                        let backdrop = backdrop.clone();
-                        let scope = ctx.link().clone();
-                        Callback::from(move |_| {
-                            backdrop.close();
-                            scope.send_message(Msg::SetNetboxActive);
-                        })
-                    };
-                    let on_cancel = {
-                        let backdrop = backdrop.clone();
-                        Callback::from(move |_| backdrop.close())
-                    };
-                    backdrop.open(Backdrop::new(html! {
-                        <Bullseye>
-                            <Modal
-                                title="In Netbox aktivieren"
-                                variant={ModalVariant::Small}
-                                footer={html!{
-                                    <>
-                                        <Button label="In Netbox aktivieren" variant={ButtonVariant::Danger} onclick={on_confirm}/>
-                                        <Button label="Abbrechen" variant={ButtonVariant::Link} onclick={on_cancel}/>
-                                    </>
-                                }}>
-                                <p>{"Netbox zeigt danach die Circuits dieser Planung, statt die des bisher aktiven. Sie werden automatisch synchronisiert; findet der Sync Probleme, bleibt Netbox unverändert."}</p>
-                            </Modal>
-                        </Bullseye>
-                    }));
-                }
+                let confirmation = Confirmation::new(
+                    "In Netbox aktivieren?",
+                    "Netbox zeigt danach die Circuits dieser Planung, statt die des bisher aktiven. Sie werden automatisch synchronisiert; findet der Sync Probleme, bleibt Netbox unverändert.",
+                    "In Netbox aktivieren",
+                );
+                ask(
+                    ctx.link(),
+                    confirmation,
+                    ctx.link().callback(|()| Msg::SetNetboxActive),
+                );
                 false
             }
             Msg::SetNetboxActive => {

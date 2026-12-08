@@ -1,3 +1,4 @@
+use crate::components::dialog::FormDialog;
 use crate::components::load::Load;
 use crate::components::page_layout::PageLayout;
 use crate::{
@@ -7,12 +8,10 @@ use crate::{
     util::{get_backdrop, get_credentials, get_role, toast_error, toast_success},
 };
 use patternfly_yew::prelude::{
-    ActionGroup, Backdrop, Bullseye, Button, ButtonType, ButtonVariant, Cell, CellContext, Color,
-    Form, FormGroup, Label, LabelIcon, Modal, PopoverBody, TableColumn, TableEntryRenderer,
-    TableHeader, TextInput,
+    Backdrop, Button, ButtonVariant, Cell, CellContext, Color, FormGroup, Label, LabelIcon,
+    ModalVariant, PopoverBody, TableColumn, TableEntryRenderer, TableHeader, TextInput,
 };
 use std::rc::Rc;
-use web_sys::SubmitEvent;
 use yew::{
     Callback, Component, Context, Html, Properties, html, html_nested, platform::spawn_local,
 };
@@ -233,34 +232,28 @@ impl Component for NewPlanDialog {
 
     fn view(&self, ctx: &Context<Self>) -> Html {
         let link = ctx.link();
-        let onsubmit = link.callback(|event: SubmitEvent| {
-            event.prevent_default();
-            NewPlanMsg::Create
-        });
-        let oncancel = ctx.props().oncancel.reform(|_| ());
         html! {
-            <Bullseye>
-                <Modal title="Neue Planung" onclose={ctx.props().oncancel.reform(|_| ())}>
-                    <Form {onsubmit}>
-                        <FormGroup
-                            label="Name"
-                            required=true
-                            label_icon={LabelIcon::Help(html_nested!(<PopoverBody>{ "Name des Vorhabens" } </PopoverBody>))}>
-                            <TextInput
-                                placeholder="Vorhaben"
-                                required=true
-                                autofocus=true
-                                value={self.name.clone()}
-                                onchange={link.callback(NewPlanMsg::Name)}
-                            />
-                        </FormGroup>
-                        <ActionGroup>
-                            <Button label="Anlegen" variant={ButtonVariant::Primary} r#type={ButtonType::Submit} disabled={!self.can_create()}/>
-                            <Button label="Abbrechen" variant={ButtonVariant::Link} onclick={oncancel}/>
-                        </ActionGroup>
-                    </Form>
-                </Modal>
-            </Bullseye>
+            <FormDialog
+                title="Neue Planung"
+                submit="Anlegen"
+                can_submit={self.can_create()}
+                on_submit={link.callback(|()| NewPlanMsg::Create)}
+                on_cancel={ctx.props().oncancel.clone()}
+                variant={ModalVariant::Small}
+            >
+                <FormGroup
+                    label="Name"
+                    required=true
+                    label_icon={LabelIcon::Help(html_nested!(<PopoverBody>{ "Name des Vorhabens" } </PopoverBody>))}>
+                    <TextInput
+                        placeholder="Vorhaben"
+                        required=true
+                        autofocus=true
+                        value={self.name.clone()}
+                        onchange={link.callback(NewPlanMsg::Name)}
+                    />
+                </FormGroup>
+            </FormDialog>
         }
     }
 }

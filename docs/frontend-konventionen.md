@@ -30,7 +30,9 @@ und was das Backend liefert, steht in `fehlermeldungen.md`, der Aufbau des Bread
 - Ein Bestätigungsdialog wiederholt das Verb der Aktion: Titel „<Objekt> löschen?“, der Text
   nennt das Objekt und was daran hängt, die Knöpfe heissen „Löschen“ (Danger) und
   „Abbrechen“ (Link); nicht „Ja“ und „Nein“. Bei „Planung abschliessen“ heisst der Knopf
-  „Abschliessen“, bei „In Netbox aktivieren“ „In Netbox aktivieren“.
+  „Abschliessen“, bei „In Netbox aktivieren“ „In Netbox aktivieren“. Jeder Bestätigungsdialog
+  kommt aus `components/dialog.rs` (`confirm_delete`, `ask_delete`, sonst `ask` mit einer
+  `Confirmation`); Esc schliesst ihn wie „Abbrechen“.
 - „Löschen“ entfernt ein gespeichertes Objekt sofort, „Entfernen“ nimmt etwas aus einem Editor,
   dessen Änderungen noch nicht gespeichert sind.
 - Knöpfe nur mit Symbol haben `aria_label` und `title` mit dem Namen der Aktion, denn auf
@@ -138,7 +140,9 @@ und was das Backend liefert, steht in `fehlermeldungen.md`, der Aufbau des Bread
   Was eine Seite selbst öffnet (`util::navigate` nach Speichern oder Löschen), fragt nicht.
   Ein neues Objekt, in dem noch nichts eingegeben ist, hat nichts zu verlieren.
 - **Dialoge mit Formular:** „Speichern“ oder „Anlegen“ und „Abbrechen“; Enter sendet ab,
-  Abbrechen und Esc schliessen ohne Rückfrage.
+  Abbrechen und Esc schliessen ohne Rückfrage. Sie sind ein `FormDialog`
+  (`components/dialog.rs`), der „Speichern“ ohne gültige Änderungen sperrt und Enter dann
+  ignoriert; ein `Modal` baut nur `dialog.rs`.
 
 ## 6. Tabellen und PatternFly-Komponenten
 
@@ -175,7 +179,7 @@ noch nicht eingeschalteten Prüfungen einzeln. Drei Ebenen, von der strengsten z
 | Ebene | Werkzeug | Prüft |
 | --- | --- | --- |
 | Compiler | `cargo clippy -p cable-editor-frontend --target wasm32-unknown-unknown` (`cable-editor-frontend/clippy.toml`, `[lints.clippy]`) | keine Browser-Dialoge (`alert`, `confirm`, `prompt`), kein `log::error!` (Fehler gehören in die Oberfläche), keine Panics (`unwrap`, `expect`, `panic!`), kein rohes `Link` des Routers |
-| Quelltext | `local/konventionen/static.mjs` | Beschriftungen (Abschnitt 1), Fehler als `FrontendError` und Toast-Titel (4), Symbolknöpfe als `IconButton`, „Seite drucken“ nur an einer Stelle, `PlanLink` statt `Link<AppRoute>` und `PlanButton` statt Knopf-Klassen auf einem Link (3), Tabellen als `ListTable`, Komponenten statt Klassen von PatternFly, keine Klassen, die es in PatternFly 6 nicht gibt (6) |
+| Quelltext | `local/konventionen/static.mjs` | Beschriftungen (Abschnitt 1), Fehler als `FrontendError` und Toast-Titel (4), Symbolknöpfe als `IconButton`, „Seite drucken“ nur an einer Stelle, `PlanLink` statt `Link<AppRoute>` und `PlanButton` statt Knopf-Klassen auf einem Link (3), Dialoge nur aus `dialog.rs` (1, 5), Tabellen als `ListTable`, Komponenten statt Klassen von PatternFly, keine Klassen, die es in PatternFly 6 nicht gibt (6) |
 | Browser | `local/konventionen/pages.mjs` (Playwright gegen den Mock) | Verlassen einer Seite mit Änderungen (Link, „Zurück“, Fenster schliessen), jede Route als Handy und Desktop: keine Konsolenfehler, kein waagerechter Überlauf, genau eine sichtbare `h1`, höchstens ein aktiver Eintrag je Breadcrumb-Menü, „Keine Berechtigung“ ohne die nötige Rolle, jeder Knopf und Link hat einen Namen |
 
 - Eine Prüfung mit „ausstehend“ gehört zu einem Umsetzungsschritt, der noch fehlt; der Commit

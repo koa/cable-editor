@@ -1,3 +1,4 @@
+use crate::components::dialog::FormDialog;
 use crate::{
     components::icon_button::IconButton,
     error::{BrowserPart, FrontendError},
@@ -9,8 +10,8 @@ use futures::{
     future::{Either, ready, select},
 };
 use patternfly_yew::prelude::{
-    ActionGroup, Backdrop, Bullseye, Button, ButtonType, ButtonVariant, Form, FormGroup, Icon,
-    Modal, ModalVariant, TextInput, TextInputType, ToggleGroup, ToggleGroupItem, use_backdrop,
+    Backdrop, Button, ButtonVariant, FormGroup, Icon, ModalVariant, TextInput, TextInputType,
+    ToggleGroup, ToggleGroupItem, use_backdrop,
 };
 use std::{future::Future, pin::pin, rc::Rc, time::Duration};
 use wasm_bindgen::JsCast;
@@ -22,7 +23,6 @@ use yew::{
     html::{IntoPropValue, Scope},
     html_nested,
     platform::{spawn_local, time::sleep},
-    prelude::SubmitEvent,
     use_effect_with, use_memo, use_state,
 };
 
@@ -197,11 +197,7 @@ pub fn PrintLabelButton(props: &PrintLabelButtonProps) -> Html {
                     Callback::from(move |_| backdrop.close())
                 };
                 backdrop.open(Backdrop::new(html! {
-                    <Bullseye>
-                        <Modal title="Etikett drucken" variant={ModalVariant::Small}>
-                            <LabelForm {texts} {diameter} {onsubmit} {oncancel}/>
-                        </Modal>
-                    </Bullseye>
+                    <LabelForm {texts} {diameter} {onsubmit} {oncancel}/>
                 }));
                 Ok(())
             });
@@ -299,9 +295,7 @@ fn LabelForm(props: &LabelFormProps) -> Html {
         let (onsubmit, value, has_diameter) =
             (props.onsubmit.clone(), value.clone(), props.diameter);
         let (text, geometry) = (text.clone(), geometry.as_ref().ok().copied());
-        Callback::from(move |event: SubmitEvent| {
-            event.prevent_default();
-            // Enter submits even while the print button is disabled
+        Callback::from(move |()| {
             let Some(geometry) = geometry else {
                 return;
             };
@@ -321,7 +315,14 @@ fn LabelForm(props: &LabelFormProps) -> Html {
         Callback::from(move |v| value.set(v))
     };
     html! {
-        <Form {onsubmit}>
+        <FormDialog
+            title="Etikett drucken"
+            submit="Etikett drucken"
+            can_submit={valid}
+            on_submit={onsubmit}
+            on_cancel={props.oncancel.clone()}
+            variant={ModalVariant::Small}
+        >
             {choices}
             if props.diameter {
                 <FormGroup label="Kabeldurchmesser (mm)">
@@ -331,11 +332,7 @@ fn LabelForm(props: &LabelFormProps) -> Html {
             <FormGroup label="Vorschau">
                 {preview}
             </FormGroup>
-            <ActionGroup>
-                <Button variant={ButtonVariant::Primary} r#type={ButtonType::Submit} label="Etikett drucken" disabled={!valid}/>
-                <Button variant={ButtonVariant::Secondary} label="Abbrechen" onclick={props.oncancel.reform(|_| ())}/>
-            </ActionGroup>
-        </Form>
+        </FormDialog>
     }
 }
 

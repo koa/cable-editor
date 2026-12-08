@@ -202,6 +202,11 @@ const rules = [
         : grep(f, /pf-v6-c-button(?![\w-])/).map((line) => ({ line })),
   },
   {
+    id: 'dialog-aus-dialog-rs',
+    message: 'Dialoge aus components/dialog.rs: ask/confirm_delete (Bestätigung) oder FormDialog (Formular), Abschnitt 1 und 5',
+    find: (f) => (f.rel === path.join('components', 'dialog.rs') ? [] : grep(f, /<Modal\b/).map((line) => ({ line }))),
+  },
+  {
     id: 'tabelle-listtable',
     message: 'Tabellen als ListTable (components/table.rs) bauen, Abschnitt 6',
     find: (f) => (f.rel === path.join('components', 'table.rs') ? [] : grep(f, /<Table<|<ComposableTable\b|<table\b/).map((line) => ({ line }))),
