@@ -28,12 +28,14 @@ use crate::{
 };
 use cable_editor_common::ObjectKind;
 use patternfly_yew::prelude::{
-    Card, CardBody, CardTitle, Cell, CellContext, Color, ColumnWidth, Divider, Icon, Label, Level,
+    Card, CardBody, CardHeader, CardHeaderActionsObject, CardSize, CardTitle, Cell, CellContext,
+    Color, ColumnWidth, Divider, EmptyState, Flex, FlexItem, Grid, GridItem, Icon, Label, Level,
     TableColumn, TableEntryRenderer, TableHeader, Title, WithBreakpointExt,
 };
 use std::rc::Rc;
 use yew::{
-    Callback, Component, Context, Html, Properties, classes, html, html_nested, virtual_dom::VChild,
+    Callback, Classes, Component, Context, Html, Properties, classes, html, html_nested,
+    virtual_dom::VChild,
 };
 
 #[derive(Properties, PartialEq, Clone)]
@@ -185,8 +187,7 @@ impl ShowPanel {
         }
 
         html! {
-            <div class="panel-overview-container">
-                // --- Print Only Header ---
+            <div class="panel-overview">
                 <div class="print-only panel-overview__print-header">
                     <h1>{"Kabel- & Faser-Dokumentation: Verbindungsübersicht"}</h1>
                     <div>
@@ -194,57 +195,37 @@ impl ShowPanel {
                     </div>
                 </div>
 
-                // --- Screen Navigation & Toolbar ---
-                <div class="no-print overview-action-buttons pf-v6-u-mb-md">
-                    <PrintPageButton />
-                    <PanelLabelButton
-                        id={root_panel.id}
-                        name={root_panel.name.clone()}
-                        parents={root_panel.parent_chain.iter().filter_map(|p| p.name.clone()).collect::<Vec<_>>()}
-                    />
+                <div class="no-print pf-v6-u-mb-md">
+                    <Flex>
+                        <FlexItem><PrintPageButton /></FlexItem>
+                        <FlexItem>
+                            <PanelLabelButton
+                                id={root_panel.id}
+                                name={root_panel.name.clone()}
+                                parents={root_panel.parent_chain.iter().filter_map(|p| p.name.clone()).collect::<Vec<_>>()}
+                            />
+                        </FlexItem>
+                    </Flex>
                 </div>
 
-                // --- Header Summary Card ---
-                <Card class="pf-v6-u-mb-lg panel-summary-card">
-                    <CardTitle>
-                        <div class="overview-header-title">
-                            <div>
-                                {"Standort: Schacht "}
-                                <SchachtLink id={schacht.id} text={schacht.name.clone()}/>
-                            </div>
-                            <div class="overview-header-badges">
-                                if modified_ports > 0 {
-                                    <Label color={Color::Orange} icon={Icon::InProgress} label={format!("{modified_ports} Ports geändert")}/>
-                                }
-                            </div>
-                        </div>
-                    </CardTitle>
+                <Card class="pf-v6-u-mb-lg panel-overview__summary">
+                    <CardHeader actions={(modified_ports > 0).then(|| header_actions(html! {
+                        <Label color={Color::Orange} icon={Icon::InProgress} label={format!("{modified_ports} Ports geändert")}/>
+                    }))}>
+                        <CardTitle>
+                            {"Standort: Schacht "}
+                            <SchachtLink id={schacht.id} text={schacht.name.clone()}/>
+                        </CardTitle>
+                    </CardHeader>
                     <Divider />
                     <CardBody>
-                        <div class="overview-stats-grid">
-                            <div class="stat-box">
-                                <div class="stat-value">{total_panels}</div>
-                                <div class="stat-label">
-                                    {if total_panels == 1 {
-                                        "1 Panel".to_string()
-                                    } else {
-                                        format!("{total_panels} Panels")
-                                    }}
-                                </div>
-                            </div>
-                            <div class="stat-box">
-                                <div class="stat-value">{total_ports}</div>
-                                <div class="stat-label">{"Ports gesamt"}</div>
-                            </div>
-                            <div class="stat-box">
-                                <div class="stat-value">{used_ports}</div>
-                                <div class="stat-label">{format!("Belegt ({:.0}%)", if total_ports > 0 { (used_ports as f64 / total_ports as f64) * 100.0 } else { 0.0 })}</div>
-                            </div>
-                            <div class="stat-box">
-                                <div class="stat-value">{total_ports.saturating_sub(used_ports)}</div>
-                                <div class="stat-label">{"Freie Ports"}</div>
-                            </div>
-                        </div>
+                        // Two by two on phones and on paper, so the ports start near the top
+                        <Grid gutter=true>
+                            {stat(total_panels, if total_panels == 1 { "Panel".to_string() } else { "Panels".to_string() })}
+                            {stat(total_ports, "Ports gesamt".to_string())}
+                            {stat(used_ports, format!("Belegt ({:.0}%)", if total_ports > 0 { (used_ports as f64 / total_ports as f64) * 100.0 } else { 0.0 }))}
+                            {stat(total_ports.saturating_sub(used_ports), "Freie Ports".to_string())}
+                        </Grid>
                     </CardBody>
                 </Card>
 
@@ -266,31 +247,23 @@ impl ShowPanel {
                     </div>
                 }
 
-                // --- Root Panel Connections (only if it has ports) ---
                 if has_root_ports {
-                    <div id="panel-root" class="panel-overview-section pf-v6-u-mb-xl">
-                        <div class="panel-section-header">
-                            <div class="panel-section-title-wrapper">
+                    <Card id="panel-root" class="pf-v6-u-mb-xl panel-overview__section">
+                        <CardHeader actions={Some(header_actions(html! {
+                            <Label color={Color::Grey} label={format!("{} Ports", root_planned.ports.len())}/>
+                        }))}>
+                            <CardTitle>
                                 <Title level={Level::H2} size={patternfly_yew::prelude::Size::Large}>
                                     {Icon::FolderOpen}
-                                    <span class="pf-v6-u-ml-sm">
-                                        {root_panel.name.as_deref().unwrap_or("Panel")}
-                                    </span>
+                                    <span class="pf-v6-u-ml-sm">{root_panel.name.as_deref().unwrap_or("Panel")}</span>
                                 </Title>
-                            </div>
-                            <div class="panel-section-actions">
-                                <Label color={Color::Grey} label={format!("{} Ports", root_planned.ports.len())}/>
-                            </div>
-                        </div>
-
+                            </CardTitle>
+                        </CardHeader>
                         { self.render_ports_table(&root_planned.ports, schacht) }
-                    </div>
+                    </Card>
                 }
 
-                // --- Recursive Child Panels Connections (only panels with ports) ---
                 { for child_panels_with_ports.iter().map(|child| {
-                    let anchor_id = format!("panel-child-{}", child.panel.id);
-                    let level = child.panel.parent_chain.len().max(1);
                     let child_id = child.panel.id;
                     let has_direct_ports = child
                         .ports
@@ -300,56 +273,49 @@ impl ShowPanel {
                         .ports
                         .iter()
                         .any(|p| p.port_type == PortType::Loop);
-
+                    let actions = html! {
+                        <>
+                            <Label color={Color::Teal} label={format!("{} Ports", child.ports.len())}/>
+                            <PanelLabelButton
+                                id={child_id}
+                                name={child.panel.name.clone()}
+                                parents={child.panel.parent_chain.iter().filter_map(|p| p.name.clone()).collect::<Vec<_>>()}
+                            />
+                            if can_plan {
+                                if has_direct_ports {
+                                    <PlanButton
+                                        to={PlanView::Panel { id: child_id, view: PanelView::Attach }}
+                                        label="Fasern auflegen" icon={html!(<IconLink/>)} class="no-print"
+                                    />
+                                }
+                                if has_direct_loops {
+                                    <PlanButton
+                                        to={PlanView::Panel { id: child_id, view: PanelView::Loop }}
+                                        label="Loops verbinden" icon={html!({Icon::Redo})} class="no-print"
+                                    />
+                                }
+                            }
+                        </>
+                    };
                     html! {
-                        <div id={anchor_id} class={classes!("panel-overview-section", "child-panel-section", format!("hierarchy-level-{}", level), "pf-v6-u-mb-xl")}>
-                            <div class="panel-section-header">
-                                <div class="panel-section-title-wrapper">
+                        <Card id={format!("panel-child-{child_id}")} class="pf-v6-u-mb-xl panel-overview__section">
+                            <CardHeader actions={Some(header_actions(actions))}>
+                                <CardTitle>
                                     <Title level={Level::H2} size={patternfly_yew::prelude::Size::Large}>
                                         {Icon::AngleDoubleRight}
                                         <span class="pf-v6-u-ml-sm">
                                             <PanelLink id={child_id} text={child.panel.to_string()}/>
                                         </span>
                                     </Title>
-                                </div>
-                                <div class="panel-section-actions">
-                                    <Label color={Color::Teal} label={format!("{} Ports", child.ports.len())}/>
-                                    <PanelLabelButton
-                                        id={child_id}
-                                        name={child.panel.name.clone()}
-                                        parents={child.panel.parent_chain.iter().filter_map(|p| p.name.clone()).collect::<Vec<_>>()}
-                                    />
-                                    if can_plan {
-                                        if has_direct_ports {
-                                            <PlanButton
-                                                to={PlanView::Panel { id: child_id, view: PanelView::Attach }}
-                                                label="Fasern auflegen" icon={html!(<IconLink/>)} class="no-print"
-                                            />
-                                        }
-                                        if has_direct_loops {
-                                            <PlanButton
-                                                to={PlanView::Panel { id: child_id, view: PanelView::Loop }}
-                                                label="Loops verbinden" icon={html!({Icon::Redo})} class="no-print"
-                                            />
-                                        }
-                                    }
-                                </div>
-                            </div>
-
+                                </CardTitle>
+                            </CardHeader>
                             { self.render_ports_table(&child.ports, schacht) }
-                        </div>
+                        </Card>
                     }
                 })}
 
                 if total_ports == 0 {
-                    <Card class="empty-panel-card pf-v6-u-mb-xl">
-                        <CardBody>
-                            <div class="pf-v6-u-text-align-center pf-v6-u-text-color-subtle pf-v6-u-p-lg">
-                                {Icon::ExclamationTriangle}
-                                <span class="pf-v6-u-ml-sm">{"Keine Ports auf diesen Panels vorhanden."}</span>
-                            </div>
-                        </CardBody>
-                    </Card>
+                    <EmptyState title="Keine Ports auf diesen Panels vorhanden." icon={Icon::ExclamationTriangle}/>
                 }
 
                 // --- Print Footer ---
@@ -645,6 +611,29 @@ fn jump_link_label(name: &str, ports: usize) -> Html {
             {name.to_string()}
             <span class="pf-v6-u-ml-sm pf-v6-u-text-color-subtle">{format!("({ports} Ports)")}</span>
         </>
+    }
+}
+
+/// What a card's header shows at its end
+fn header_actions(actions: Html) -> CardHeaderActionsObject {
+    CardHeaderActionsObject {
+        actions,
+        has_no_offset: false,
+        class: Classes::new(),
+    }
+}
+
+/// One of the overview's numbers with what it counts
+fn stat(value: usize, label: String) -> Html {
+    html! {
+        <GridItem cols={[6.all(), 3.md()]}>
+            <Card size={CardSize::Compact} class="pf-v6-u-text-align-center">
+                <CardBody>
+                    <div class="pf-v6-u-font-size-2xl pf-v6-u-font-weight-bold">{value}</div>
+                    <div class="pf-v6-u-font-size-sm pf-v6-u-text-color-subtle">{label}</div>
+                </CardBody>
+            </Card>
+        </GridItem>
     }
 }
 

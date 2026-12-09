@@ -168,100 +168,21 @@ $fibers: (
   display: none;
 }
 
-.panel-overview-container {
-  width: 100%;
-  max-width: 1400px;
-  margin: 0 auto;
-
-  .overview-header-title {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
+.panel-overview {
+  // Title and actions of a card side by side, below each other when narrow
+  .pf-v6-c-card__header {
     flex-wrap: wrap;
-    gap: 12px;
+    gap: var(--pf-t--global--spacer--sm);
+
+    > .pf-v6-c-card__header-main,
+    > .pf-v6-c-card__title {
+      flex: 1 1 15rem;
+      min-width: 0;
+    }
   }
 
-  .overview-header-badges {
-    display: flex;
-    gap: 8px;
-    align-items: center;
+  .pf-v6-c-card__actions {
     flex-wrap: wrap;
-  }
-
-  .overview-action-buttons {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    flex-wrap: wrap;
-  }
-
-  .overview-stats-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr));
-    gap: var(--pf-t--global--spacer--md);
-  }
-
-  .stat-box {
-    background: var(--pf-t--global--background--color--secondary--default);
-    border: 1px solid var(--pf-t--global--border--color--default);
-    border-radius: 6px;
-    padding: 12px;
-    text-align: center;
-
-    .stat-value {
-      font-size: 1.6rem;
-      font-weight: bold;
-      color: var(--pf-t--global--text--color--regular);
-    }
-
-    .stat-label {
-      font-size: 0.85rem;
-      color: var(--pf-t--global--text--color--subtle);
-      margin-top: 2px;
-    }
-  }
-
-  .panel-overview-section {
-    background: var(--pf-t--global--background--color--primary--default);
-    border: 1px solid var(--pf-t--global--border--color--default);
-    border-radius: 6px;
-    overflow: hidden;
-    box-shadow: var(--pf-t--global--box-shadow--sm);
-
-    &.child-panel-section {
-      border-left: 5px solid var(--pf-t--global--border--color--brand--default);
-    }
-
-    &.hierarchy-level-2 {
-      border-left-color: var(--pf-t--global--border--color--nonstatus--teal--default);
-    }
-
-    &.hierarchy-level-3 {
-      border-left-color: var(--pf-t--global--border--color--nonstatus--purple--default);
-    }
-
-    .panel-section-header {
-      background: var(--pf-t--global--background--color--secondary--default);
-      border-bottom: 1px solid var(--pf-t--global--border--color--default);
-      padding: 12px 16px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 8px;
-
-      .panel-section-title-wrapper {
-        display: flex;
-        flex-direction: column;
-      }
-
-      .panel-section-actions {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 8px;
-      }
-    }
   }
 
   .panel-connections-table {
@@ -387,25 +308,6 @@ $fibers: (
   }
 }
 
-// On paper too, as narrow as a phone
-@media print, #{$phone} {
-  .panel-overview-container {
-    // 2×2 instead of four rows, so the ports start near the top
-    .overview-stats-grid {
-      grid-template-columns: repeat(2, 1fr);
-      gap: var(--pf-t--global--spacer--sm);
-    }
-
-    .stat-box {
-      padding: var(--pf-t--global--spacer--sm);
-
-      .stat-value {
-        font-size: 1.25rem;
-      }
-    }
-  }
-}
-
 // Printing: the panel overview's own header and footer, without the app's controls
 
 @media print {
@@ -491,24 +393,22 @@ $fibers: (
     box-shadow: none !important;
   }
 
-  .panel-overview-container {
-    max-width: 100%;
+  .panel-overview__summary {
+    border: 1px solid #000000;
+    break-inside: avoid;
+  }
 
-    .panel-summary-card {
-      border: 1px solid #000000;
-      break-inside: avoid;
+  .panel-overview__section {
+    border: 1px solid #666666;
+
+    > .pf-v6-c-card__header {
+      background: #eaeaea;
+      border-bottom: 1px solid #666666;
+      break-after: avoid;
     }
+  }
 
-    .panel-overview-section {
-      border: 1px solid #666666;
-
-      .panel-section-header {
-        background: #eaeaea;
-        border-bottom: 1px solid #666666;
-        break-after: avoid;
-      }
-    }
-
+  .panel-overview {
     .panel-connections-table {
       border: 1px solid #666666;
 
