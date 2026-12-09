@@ -562,7 +562,7 @@ const panelPort = (id) => {
   const p = ports.find((x) => x.id === id);
   return {
     ...p, panel: () => panel(p.panelId),
-    netboxPort: () => (p.netboxPortId === undefined ? null : device(501).rearPorts().find((r) => r.id === p.netboxPortId)),
+    netboxPortId: p.netboxPortId ?? null,
   };
 };
 const panel = (id) => {
@@ -589,7 +589,7 @@ const panel = (id) => {
     allChildrenRecursive: () => children().flatMap((c) => [c, ...c.allChildrenRecursive()]),
     ports: ({ portType } = {}) => portsOf(id).filter((p) => !portType || p.portType === portType).map((p) => panelPort(p.id)),
     countPorts: ({ portType } = {}) => portsOf(id).filter((p) => !portType || p.portType === portType).length,
-    netboxDevice: () => (id === 21 ? device(501) : null),
+    netboxDeviceId: id === 21 ? 501 : null,
   };
   return self;
 };

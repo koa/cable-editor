@@ -34,7 +34,7 @@ struct RootPanelEntry {
     #[arguments(portType: "LOOP")]
     #[cynic(rename = "countPorts", alias)]
     count_loop_ports: i32,
-    netbox_device: Option<NetboxDeviceId>,
+    netbox_device_id: Option<i32>,
 }
 #[derive(cynic::QueryFragment, Debug)]
 #[cynic(graphql_type = "Panel")]
@@ -47,12 +47,7 @@ struct ChildPanelEntry {
     #[arguments(portType: "LOOP")]
     #[cynic(rename = "countPorts", alias)]
     count_loop_ports: i32,
-    netbox_device: Option<NetboxDeviceId>,
-}
-#[derive(cynic::QueryFragment, Debug)]
-#[cynic(graphql_type = "DeviceWithRearPorts")]
-struct NetboxDeviceId {
-    id: i32,
+    netbox_device_id: Option<i32>,
 }
 
 /// A Schacht's panels as a tree, with its name for the page's title.
@@ -111,7 +106,7 @@ impl SchachtPanelTree {
                         name: child.name.map(|v| v.into_boxed_str()),
                         has_loop: child.count_loop_ports > 0,
                         port_count: child.count_ports as usize,
-                        netbox_device_id: child.netbox_device.map(|d| d.id),
+                        netbox_device_id: child.netbox_device_id,
                     },
                 );
             }
@@ -121,7 +116,7 @@ impl SchachtPanelTree {
                     name: root_entry.name.map(|v| v.into_boxed_str()),
                     has_loop: root_entry.count_loop_ports > 0,
                     port_count: root_entry.count_ports as usize,
-                    netbox_device_id: root_entry.netbox_device.map(|d| d.id),
+                    netbox_device_id: root_entry.netbox_device_id,
                 },
             );
         }

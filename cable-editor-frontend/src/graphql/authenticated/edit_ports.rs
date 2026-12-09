@@ -51,17 +51,12 @@ struct PanelWithPorts {
     name: Option<String>,
     ports: Vec<PanelPortEntry>,
     parent_chain: Vec<ParentPanel>,
-    netbox_device: Option<NetboxDeviceId>,
+    netbox_device_id: Option<i32>,
 }
 #[derive(cynic::QueryFragment, Debug)]
 #[cynic(graphql_type = "Panel")]
 struct ParentPanel {
-    netbox_device: Option<NetboxDeviceId>,
-}
-#[derive(cynic::QueryFragment, Debug)]
-#[cynic(graphql_type = "DeviceWithRearPorts")]
-struct NetboxDeviceId {
-    id: i32,
+    netbox_device_id: Option<i32>,
 }
 #[derive(cynic::QueryFragment, Debug, Clone)]
 #[cynic(graphql_type = "PanelPort")]
@@ -70,12 +65,7 @@ pub struct PanelPortEntry {
     pub order_number: i32,
     pub label: Option<String>,
     pub port_type: PortType,
-    pub netbox_port: Option<NetboxPortId>,
-}
-#[derive(cynic::QueryFragment, Debug, Clone)]
-#[cynic(graphql_type = "RearPort")]
-pub struct NetboxPortId {
-    pub id: i32,
+    pub netbox_port_id: Option<i32>,
 }
 
 #[derive(Debug, Clone)]
@@ -98,9 +88,8 @@ impl FetchedPanelWithPorts {
                 ports: p.ports,
                 panel_name: p.name,
                 netbox_device_id: p
-                    .netbox_device
-                    .or(p.parent_chain.into_iter().find_map(|p| p.netbox_device))
-                    .map(|p| p.id),
+                    .netbox_device_id
+                    .or(p.parent_chain.into_iter().find_map(|p| p.netbox_device_id)),
             })
             .ok_or_else(|| FrontendError::not_found(ObjectKind::Panel, panel_id))
     }

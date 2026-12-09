@@ -11,17 +11,12 @@ use crate::{
     },
     graphql::{
         authenticated::get_connection,
-        authorization::{Role, RoleGuard},
         loader::{
             CableId, EffectiveUsage, PanelId, PanelParentChain, PanelPortId, PanelPorts, PlanId,
             SchachtId, get_loader, load_one,
         },
     },
-    netbox::{
-        fetch::{DeviceWithRearPorts, RearPort},
-        fetch_device_with_ports,
-        id::NumberId,
-    },
+    netbox::id::NumberId,
 };
 use async_graphql::{Context, Enum, Object};
 use diesel::{
@@ -505,17 +500,9 @@ impl Panel {
             statement.count().get_result(&mut connection).await?
         })
     }
-    /// The Netbox device it stands for, asked with the server's token: for the panel editors only
-    #[graphql(guard = "RoleGuard(Role::Planner)")]
-    async fn netbox_device(&self) -> ApiResult<Option<DeviceWithRearPorts>> {
-        Ok(if let Some(device_id) = self.netbox_device_id {
-            fetch_device_with_ports((device_id as u32).into())
-                .await
-                .ok()
-                .flatten()
-        } else {
-            None
-        })
+    /// The id of the Netbox device it stands for; the panel editors ask Netbox for its ports
+    async fn netbox_device_id(&self) -> Option<i32> {
+        self.netbox_device_id
     }
 }
 
@@ -559,15 +546,9 @@ impl PanelPort {
         self.port_type
     }
 
-    async fn netbox_port(&self) -> ApiResult<Option<RearPort>> {
-        if let Some(netbox_port_id) = self.netbox_port_id {
-            Ok(RearPort::fetch_by_id((netbox_port_id as u32).into())
-                .await
-                .ok()
-                .flatten())
-        } else {
-            Ok(None)
-        }
+    /// The id of the rear port of its panel's Netbox device it stands for
+    async fn netbox_port_id(&self) -> Option<i32> {
+        self.netbox_port_id
     }
 }
 

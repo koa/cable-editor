@@ -200,7 +200,7 @@ impl Component for PortEditor {
                                                 label: p.label.unwrap_or_default().into_boxed_str(),
                                                 port_type: p.port_type,
                                                 deleted: false,
-                                                netbox_port: p.netbox_port.map(|p| p.id),
+                                                netbox_port: p.netbox_port_id,
                                             })
                                             .collect(),
                                         panel_name: panel_name.map(|s| s.into_boxed_str()),
