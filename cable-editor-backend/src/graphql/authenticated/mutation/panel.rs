@@ -17,7 +17,7 @@ use async_graphql::{Context, InputObject, Object, OneofObject};
 use async_recursion::async_recursion;
 use cable_editor_common::UserError;
 use diesel::{
-    AsChangeset, BoolExpressionMethods, ExpressionMethods, QueryDsl,
+    BoolExpressionMethods, ExpressionMethods, QueryDsl,
     associations::HasTable,
     dsl::{exists, max},
 };
@@ -49,32 +49,6 @@ impl PanelMutation {
             None
         };
         insert_panel_tree_recursive(conn, panel, parent_panel, parent_order).await?;
-        Ok(true)
-    }
-    #[graphql(guard = "RoleGuard(Role::Planner)")]
-    async fn update_panels(&self, ctx: &Context<'_>, updates: Vec<PanelUpdate>) -> ApiResult<bool> {
-        let mut connection = authenticated::get_connection(ctx).await?;
-        let conn: &mut AsyncPgConnection = &mut connection;
-        for PanelUpdate {
-            panel_id,
-            name,
-            order,
-            parent,
-            netbox_device_id,
-        } in updates
-        {
-            diesel::update(schema::panel::table)
-                .filter(schema::panel::id.eq(panel_id))
-                .set(UpdatePanelChangeset {
-                    name: name.map(|n| n.value),
-                    parent_panel: order.map(|o| Some(o.order)),
-                    parent_order: parent.map(|p| p.parent),
-                    netbox_device_id: netbox_device_id.map(|n| n.device_id),
-                })
-                .execute(conn)
-                .await?;
-        }
-
         Ok(true)
     }
     #[graphql(guard = "RoleGuard(Role::Planner)")]
@@ -392,44 +366,6 @@ pub struct CreatePanel {
     pub name: Option<String>,
     pub schacht_id: i32,
     pub children: Box<[CreatePanel]>,
-}
-
-#[derive(Debug, Clone, PartialEq, InputObject)]
-pub struct PanelUpdate {
-    panel_id: i32,
-    name: Option<PanelUpdateSetName>,
-    order: Option<PanelUpdateSetOrder>,
-    parent: Option<PanelUpdateSetParent>,
-    netbox_device_id: Option<PanelUpdateSetNetboxDeviceId>,
-}
-
-#[derive(Debug, Clone, PartialEq, InputObject)]
-pub struct PanelUpdateSetName {
-    value: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, InputObject)]
-pub struct PanelUpdateSetOrder {
-    order: i32,
-}
-
-#[derive(Debug, Clone, PartialEq, InputObject)]
-pub struct PanelUpdateSetParent {
-    parent: Option<i32>,
-}
-
-#[derive(Debug, Clone, PartialEq, InputObject)]
-pub struct PanelUpdateSetNetboxDeviceId {
-    device_id: Option<i32>,
-}
-
-#[derive(AsChangeset)]
-#[diesel(table_name = schema::panel)]
-struct UpdatePanelChangeset {
-    name: Option<Option<String>>,
-    parent_panel: Option<Option<i32>>,
-    parent_order: Option<Option<i32>>,
-    netbox_device_id: Option<Option<i32>>,
 }
 
 #[async_recursion]

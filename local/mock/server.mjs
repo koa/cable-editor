@@ -687,7 +687,7 @@ const root = {
     }
     return cable(cableId) ?? cable(11);
   },
-  createPanel: () => true, updatePanels: () => true, createPlan: () => true,
+  createPanel: () => true, createPlan: () => true,
   updateCabinetPanels: () => true, updatePanelPorts: () => true, setPortUsage: () => true,
   updatePlan: ({ planId }) => plan(planId), implementPlan: ({ planId }) => plan(planId),
   setNetboxActivePlan: ({ planId }) => {
