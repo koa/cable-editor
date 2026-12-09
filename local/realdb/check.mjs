@@ -291,6 +291,16 @@ await refused('updateCable to an empty path', 'mutation($c:Int!){ updateCable(ca
 await refused('setPortUsage on the baseline', 'mutation($p:Int!){ setPortUsage(planId:0, changes:[{portId:$p, side:FRONT, fiber:{remove:true}}]) }', { p: ports[4][0] }, { code: 'BaselineUnchangeable' });
 await refused('deleteCable attached in the baseline', 'mutation($c:Int!){ deleteCable(cableId:$c) }', { c: cables.K1 }, { code: 'CableAttached', plans: [{ plan: 'Baseline', ports: 6 }] });
 await refused('deleteCable attached in a plan', 'mutation($c:Int!){ deleteCable(cableId:$c) }', { c: cables.K4 }, { code: 'CableAttached', plans: [{ plan: 'Umbau Berg', ports: 3 }] });
+// The panel editors change only the Schacht's panels and the panel's ports they name
+const cabinetPanels = 'mutation($s:Int!,$c:[FlatPanelInput!]!,$d:[Int!]!){ updateCabinetPanels(cabinetId:$s, changes:$c, deletes:$d) }';
+const panelPorts = 'mutation($p:Int!,$c:[FlatPortInput!]!,$d:[Int!]!){ updatePanelPorts(panelId:$p, changes:$c, deletes:$d) }';
+await refused('updateCabinetPanels deleting another Schacht\'s panel', cabinetPanels, { s: 4, c: [], d: [panelIds[6]] }, { code: 'InvalidRequest' });
+await refused('updateCabinetPanels moving a panel below another Schacht\'s', cabinetPanels,
+  { s: 4, c: [{ id: { id: panelIds[4] }, name: 'Kassette 1', order: 1, parentId: { id: panelIds[6] } }], d: [] }, { code: 'InvalidRequest' });
+await refused('updatePanelPorts deleting another panel\'s port', panelPorts, { p: panelIds[4], c: [], d: [ports[6][5]] }, { code: 'InvalidRequest' });
+await refused('updatePanelPorts changing another panel\'s port', panelPorts,
+  { p: panelIds[4], c: [{ id: { id: ports[6][5] }, order: 6, label: 'x', portType: 'SPLICE' }], d: [] }, { code: 'InvalidRequest' });
+await refused('createPanel below another Schacht\'s panel', 'mutation($p:Int!){ createPanel(panel:{name:"X", schachtId:4, children:[]}, parentPanel:$p) }', { p: panelIds[6] }, { code: 'InvalidRequest' });
 await refused('createCable without path', 'mutation{ createCable(name:"Leer", fibers:{bundleCount:1,fiberCount:12}, path:[]){ id } }', {}, { code: 'CableWithoutSegment' });
 const spare = (await gql('mutation{ createCable(name:"Reserve", fibers:{bundleCount:2,fiberCount:6}, path:[5]){ id bundleCount fiberCount } }')).createCable;
 check('createCable stores the structure', spare.bundleCount === 2 && spare.fiberCount === 6);

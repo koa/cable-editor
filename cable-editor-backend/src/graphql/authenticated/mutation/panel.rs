@@ -17,12 +17,12 @@ use async_graphql::{Context, InputObject, Object, OneofObject};
 use async_recursion::async_recursion;
 use cable_editor_common::UserError;
 use diesel::{
-    BoolExpressionMethods, ExpressionMethods, QueryDsl,
+    ExpressionMethods, QueryDsl,
     associations::HasTable,
     dsl::{exists, max},
 };
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Default)]
 pub struct PanelMutation;
@@ -38,6 +38,7 @@ impl PanelMutation {
     ) -> ApiResult<bool> {
         let mut connection = authenticated::get_connection(ctx).await?;
         let conn: &mut AsyncPgConnection = &mut connection;
+        ensure_panels_in_schacht(conn, panel.schacht_id, parent_panel.as_slice()).await?;
         let parent_order = if let Some(parent_id) = parent_panel {
             let max_order: Option<i32> = schema::panel::table
                 .filter(schema::panel::parent_panel.eq(parent_id))
@@ -62,6 +63,19 @@ impl PanelMutation {
         let mut connection = authenticated::get_connection(ctx).await?;
 
         let conn: &mut AsyncPgConnection = &mut connection;
+        // Only the Schacht's own panels, as deleted, changed or a parent
+        let stored: Vec<i32> = deletes
+            .iter()
+            .copied()
+            .chain(changes.iter().filter_map(|change| change.id.id))
+            .chain(
+                changes
+                    .iter()
+                    .filter_map(|change| change.parent_id.as_ref().and_then(|parent| parent.id)),
+            )
+            .collect();
+        ensure_panels_in_schacht(conn, cabinet_id, &stored).await?;
+
         // 1. The deletions first
         if !deletes.is_empty() {
             diesel::delete(schema::panel::table.filter(schema::panel::id.eq_any(&deletes)))
@@ -136,6 +150,14 @@ impl PanelMutation {
         let mut connection = authenticated::get_connection(ctx).await?;
 
         let conn: &mut AsyncPgConnection = &mut connection;
+        // Only the panel's own ports, as deleted or changed
+        let stored: Vec<i32> = deletes
+            .iter()
+            .copied()
+            .chain(changes.iter().filter_map(|change| change.id.id))
+            .collect();
+        ensure_ports_of_panel(conn, panel_id, &stored).await?;
+
         // 1. The deletions first
         if !deletes.is_empty() {
             diesel::delete(
@@ -155,23 +177,16 @@ impl PanelMutation {
             };
 
             if let Some(port_id) = change.id.id {
-                // UPDATE: a stored port
-                // Only a port of this panel, so no other panel's ports can be changed
-                diesel::update(
-                    schema::panel_port::table.filter(
-                        schema::panel_port::id
-                            .eq(port_id)
-                            .and(schema::panel_port::panel_id.eq(panel_id)),
-                    ),
-                )
-                .set((
-                    schema::panel_port::port_order.eq(change.order),
-                    schema::panel_port::label.eq(label_opt),
-                    schema::panel_port::port_type.eq(change.port_type),
-                    schema::panel_port::netbox_port_id.eq(change.netbox_port_id),
-                ))
-                .execute(conn)
-                .await?;
+                // UPDATE: a stored port of this panel
+                diesel::update(schema::panel_port::table.find(port_id))
+                    .set((
+                        schema::panel_port::port_order.eq(change.order),
+                        schema::panel_port::label.eq(label_opt),
+                        schema::panel_port::port_type.eq(change.port_type),
+                        schema::panel_port::netbox_port_id.eq(change.netbox_port_id),
+                    ))
+                    .execute(conn)
+                    .await?;
             } else if change.id.temporary.is_some() {
                 // CREATE: a new port
                 let new_port = InsertPanelPort {
@@ -375,6 +390,14 @@ async fn insert_panel_tree_recursive(
     parent_id: Option<i32>,
     parent_order_val: Option<i32>,
 ) -> ApiResult<()> {
+    // A panel's children are in its Schacht
+    if node
+        .children
+        .iter()
+        .any(|child| child.schacht_id != node.schacht_id)
+    {
+        return Err(UserError::InvalidRequest.into());
+    }
     // 1. The panel itself
     let new_panel = InsertPanel {
         name: node.name.clone(),
@@ -395,11 +418,57 @@ async fn insert_panel_tree_recursive(
             conn,
             child,
             Some(inserted_panel_id),
-            Some((index + 1) as i32), // parent_order startet bei 1
+            Some((index + 1) as i32), // parent_order starts at 1
         )
         .await?;
     }
     Ok(())
+}
+
+/// Refuses panels that aren't the Schacht's: a request changes only what it names
+async fn ensure_panels_in_schacht(
+    conn: &mut AsyncPgConnection,
+    schacht_id: i32,
+    panel_ids: &[i32],
+) -> ApiResult<()> {
+    let ids: HashSet<i32> = panel_ids.iter().copied().collect();
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let found: i64 = schema::panel::table
+        .filter(schema::panel::id.eq_any(&ids))
+        .filter(schema::panel::schacht_id.eq(schacht_id))
+        .count()
+        .get_result(conn)
+        .await?;
+    if found == ids.len() as i64 {
+        Ok(())
+    } else {
+        Err(UserError::InvalidRequest.into())
+    }
+}
+
+/// Refuses ports that aren't the panel's: a request changes only what it names
+async fn ensure_ports_of_panel(
+    conn: &mut AsyncPgConnection,
+    panel_id: i32,
+    port_ids: &[i32],
+) -> ApiResult<()> {
+    let ids: HashSet<i32> = port_ids.iter().copied().collect();
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let found: i64 = schema::panel_port::table
+        .filter(schema::panel_port::id.eq_any(&ids))
+        .filter(schema::panel_port::panel_id.eq(panel_id))
+        .count()
+        .get_result(conn)
+        .await?;
+    if found == ids.len() as i64 {
+        Ok(())
+    } else {
+        Err(UserError::InvalidRequest.into())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, InputObject)]
