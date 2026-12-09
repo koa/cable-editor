@@ -184,9 +184,13 @@ impl Query {
     async fn lkmap_export(&self, ctx: &Context<'_>) -> ApiResult<lkmap::LkmapExport> {
         lkmap::export(ctx).await
     }
+    /// Netbox's devices with their rear ports, asked with the server's token: for the panel
+    /// editors only
+    #[graphql(guard = "RoleGuard(Role::Planner)")]
     async fn netbox_devices(&self) -> ApiResult<Box<[DeviceWithRearPorts]>> {
         Ok(fetch_devices_and_ports().await?)
     }
+    #[graphql(guard = "RoleGuard(Role::Planner)")]
     async fn netbox_device(&self, netbox_device_id: u32) -> ApiResult<Option<DeviceWithRearPorts>> {
         Ok(fetch_device_with_ports(netbox_device_id.into()).await?)
     }

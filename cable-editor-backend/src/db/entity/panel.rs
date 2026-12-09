@@ -11,6 +11,7 @@ use crate::{
     },
     graphql::{
         authenticated::get_connection,
+        authorization::{Role, RoleGuard},
         loader::{
             CableId, EffectiveUsage, PanelId, PanelParentChain, PanelPortId, PanelPorts, PlanId,
             SchachtId, get_loader, load_one,
@@ -504,6 +505,8 @@ impl Panel {
             statement.count().get_result(&mut connection).await?
         })
     }
+    /// The Netbox device it stands for, asked with the server's token: for the panel editors only
+    #[graphql(guard = "RoleGuard(Role::Planner)")]
     async fn netbox_device(&self) -> ApiResult<Option<DeviceWithRearPorts>> {
         Ok(if let Some(device_id) = self.netbox_device_id {
             fetch_device_with_ports((device_id as u32).into())
