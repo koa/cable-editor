@@ -28,9 +28,9 @@ use crate::{
 };
 use cable_editor_common::ObjectKind;
 use patternfly_yew::prelude::{
-    Card, CardBody, CardHeader, CardHeaderActionsObject, CardSize, CardTitle, Cell, CellContext,
-    Color, ColumnWidth, Divider, EmptyState, Flex, FlexItem, Grid, GridItem, Icon, Label, Level,
-    TableColumn, TableEntryRenderer, TableHeader, Title, WithBreakpointExt,
+    Badge, Card, CardBody, CardHeader, CardHeaderActionsObject, CardSize, CardTitle, Cell,
+    CellContext, Color, ColumnWidth, Divider, EmptyState, Flex, FlexItem, Grid, GridItem, Icon,
+    Label, Level, TableColumn, TableEntryRenderer, TableHeader, Title, WithBreakpointExt,
 };
 use std::rc::Rc;
 use yew::{
@@ -426,8 +426,8 @@ impl ShowPanel {
 
         let port_identity = if let Some(fiber_info) = loop_fiber {
             html! {
-                <div class="port-identity">
-                    <div class="port-name-wrapper">
+                <div>
+                    <div class="panel-overview__line">
                         <FiberNumber bundle={fiber_info.bundle} fiber={fiber_info.fiber}/>
                         if is_modified {
                             <span class="modified-dot" title="In dieser Planung geändert" />
@@ -443,10 +443,10 @@ impl ShowPanel {
             }
         } else {
             html! {
-                <div class="port-identity">
-                    <div class="port-name-wrapper">
-                        <span class="port-number-badge">{format!("#{}", port.order_number)}</span>
-                        <strong class="port-label-text">{port_label}</strong>
+                <div>
+                    <div class="panel-overview__line">
+                        <Badge read=true>{format!("#{}", port.order_number)}</Badge>
+                        <strong>{port_label}</strong>
                         if is_modified {
                             <span class="modified-dot" title="In dieser Planung geändert" />
                         }
@@ -475,19 +475,13 @@ impl ShowPanel {
     ) -> Html {
         let Some(usage) = usage_opt else {
             return html! {
-                <div class="slot-empty">
-                    <span class="empty-dash">{"—"}</span>
-                    <span class="empty-text">{"Frei"}</span>
-                </div>
+                <div class="pf-v6-u-font-size-sm pf-v6-u-text-color-subtle">{"— Frei"}</div>
             };
         };
 
         let Some(fiber_info) = &usage.fiber else {
             return html! {
-                <div class="slot-empty">
-                    <span class="empty-dash">{"—"}</span>
-                    <span class="empty-text">{"Frei"}</span>
-                </div>
+                <div class="pf-v6-u-font-size-sm pf-v6-u-text-color-subtle">{"— Frei"}</div>
             };
         };
 
@@ -519,24 +513,22 @@ impl ShowPanel {
         };
 
         html! {
-            <div class="slot-assigned">
-                <div class="slot-cable-row">
-                    <span class="cable-name">
-                        <CableLink id={fiber_info.cable.id} text={cable_name}/>
-                    </span>
+            <div>
+                <div class="panel-overview__line pf-v6-u-font-size-sm pf-v6-u-font-weight-bold">
+                    <CableLink id={fiber_info.cable.id} text={cable_name}/>
                     if let Some(far_schacht) = far_schacht {
-                        <span class="cable-far-schacht pf-v6-u-font-size-xs pf-v6-u-text-color-subtle">
+                        <span class="pf-v6-u-font-size-xs pf-v6-u-text-color-subtle">
                             {" ➔ "}
                             <SchachtLink id={far_schacht.id} text={far_schacht.name.clone()}/>
                         </span>
                     }
                     if usage.modified_in_plan {
-                        <span class="modified-badge no-print" title="In dieser Planung geändert">
+                        <span class="no-print" title="In dieser Planung geändert">
                             {Icon::InProgress}
                         </span>
                     }
                 </div>
-                <div class="slot-fiber-row pf-v6-u-my-xs">
+                <div class="pf-v6-u-my-xs">
                     <FiberNumber bundle={fiber_info.bundle} fiber={fiber_info.fiber}/>
                 </div>
                 if let Some(problem) = problem {
@@ -643,10 +635,9 @@ fn view_destination(end: &SignalEnd) -> Html {
     let last_port = end.last_port();
     let port_link = html!(<PanelLink id={last_port.panel.id} text={last_port.to_string()}/>);
     html! {
-        <div class="slot-destination-row pf-v6-u-font-size-xs">
-            <span class="destination-icon">{Icon::ArrowRight}</span>
-            {" "}
-            <span class="destination-text">
+        <div class="panel-overview__line pf-v6-u-font-size-xs pf-v6-u-text-color-subtle">
+            {Icon::ArrowRight}
+            <span>
                 if let Some(open) = &end.open_fiber {
                     if let Some(schacht) = &end.open_schacht {
                         <SchachtLink id={schacht.id} text={schacht.name.clone()}/>{", "}

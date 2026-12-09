@@ -214,33 +214,19 @@ $fibers: (
       }
     }
 
-    .port-identity {
-      .port-name-wrapper {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-      }
+    // A row of a cell's parts, e.g. a cable's name, its far Schacht and the change mark
+    .panel-overview__line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--pf-t--global--spacer--xs);
+    }
 
-      .port-number-badge {
-        font-size: 0.75rem;
-        background: var(--pf-t--global--color--nonstatus--gray--default);
-        color: var(--pf-t--global--text--color--nonstatus--on-gray--default);
-        padding: 1px 5px;
-        border-radius: 3px;
-        font-weight: bold;
-      }
-
-      .port-label-text {
-        font-size: 0.95rem;
-      }
-
-      .modified-dot {
-        width: 8px;
-        height: 8px;
-        background: var(--pf-t--global--icon--color--status--warning--default);
-        border-radius: 50%;
-        display: inline-block;
-      }
+    .modified-dot {
+      width: 8px;
+      height: 8px;
+      background: var(--pf-t--global--icon--color--status--warning--default);
+      border-radius: 50%;
     }
 
     .flow-badge {
@@ -272,38 +258,6 @@ $fibers: (
         background: var(--pf-t--global--color--nonstatus--gray--default);
         color: var(--pf-t--global--icon--color--nonstatus--on-gray--default);
       }
-    }
-
-    .slot-assigned {
-      .slot-cable-row {
-        font-weight: 600;
-        font-size: 0.9rem;
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        flex-wrap: wrap;
-      }
-
-      .slot-fiber-row {
-        margin: 4px 0;
-      }
-
-      .slot-destination-row {
-        color: var(--pf-t--global--text--color--subtle);
-        display: flex;
-        align-items: center;
-        gap: 4px;
-        margin-top: 2px;
-      }
-    }
-
-    .slot-empty {
-      color: var(--pf-t--global--text--color--subtle);
-      font-size: 0.85rem;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 0;
     }
   }
 }
