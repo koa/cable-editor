@@ -395,7 +395,7 @@ impl CabinetTypeProperties {
                     </FormGroup>
                 </div>
                 if let Some(schaechte) = schaechte {
-                    <p class="cabinet-type__hint">{schaechte}</p>
+                    <p class="pf-v6-u-text-color-subtle">{schaechte}</p>
                 }
                 </Saving>
                 if !readonly {
@@ -413,7 +413,7 @@ impl CabinetTypeProperties {
             .or(self.stored().map(|typ| typ.icon.as_str()));
         let preview = match shown {
             Some(svg) => html!(<img class="cabinet-type__preview" src={icon_src(svg)} alt="Icon"/>),
-            None => html!(<p class="cabinet-type__hint">{"Ohne Datei ein einfacher Kreis"}</p>),
+            None => html!(<p class="pf-v6-u-text-color-subtle">{"Ohne Datei ein einfacher Kreis"}</p>),
         };
         if !self.can_edit(ctx) {
             return preview;

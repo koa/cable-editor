@@ -61,14 +61,14 @@ impl Loaded {
                     <span>
                         {state_label(&self.state)}
                         <br/>
-                        <span class="lkmap__subtle">
+                        <span class="pf-v6-u-text-color-subtle">
                             {format!("{}, Datenherr {}",
                                 content(export.ducts.len(), export.schaechte.len()),
                                 export.datenherr)}
                         </span>
                         if let Some(pending) = export.pending() {
                             <br/>
-                            <span class="lkmap__subtle">
+                            <span class="pf-v6-u-text-color-subtle">
                                 {format!("heruntergeladen {}, nicht bestätigt", pending.created_at.local())}
                             </span>
                         }
@@ -104,7 +104,7 @@ impl Loaded {
                 }
                 <Title level={Level::H2}>{"Lieferungen"}</Title>
                 if export.deliveries.is_empty() {
-                    <p class="lkmap__subtle">{"Noch nichts heruntergeladen."}</p>
+                    <p class="pf-v6-u-text-color-subtle">{"Noch nichts heruntergeladen."}</p>
                 } else {
                     {self.view_deliveries(&onaction)}
                 }
@@ -124,7 +124,7 @@ impl Loaded {
                     <span>
                         {format!("{} von {}", delivery.created_at.local(), delivery.created_by)}
                         <br/>
-                        <span class="lkmap__subtle">
+                        <span class="pf-v6-u-text-color-subtle">
                             {content(delivery.duct_count as usize, delivery.schacht_count as usize)}
                             {", Prüfsumme "}
                             <span title={delivery.checksum.clone()}>{short_checksum(delivery)}</span>
@@ -346,7 +346,7 @@ impl Component for Leitungskataster {
         html! {
             <PageLayout title="Leitungskataster">
                 <div class="lkmap">
-                    <p class="lkmap__subtle">
+                    <p class="pf-v6-u-text-color-subtle">
                         {"Die Dateien für das ganze Netz herunterladen, beim Checkservice von infoGrips \
                           hochladen und danach die Lieferung bestätigen. Zu liefern ist innerhalb einer \
                           Woche nach einer Änderung, mindestens aber jedes Quartal."}

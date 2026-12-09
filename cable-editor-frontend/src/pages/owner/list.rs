@@ -72,7 +72,7 @@ impl TableEntryRenderer<Columns> for OwnerRow {
             Columns::LkName => Cell::new(match owner.lk_name.as_deref() {
                 Some(NAME_NOT_RELEASED) => html!(<i>{"nicht freigegeben"}</i>),
                 Some(name) => html!(name),
-                None => html!(<span class="owner-list__default">{"wie Name"}</span>),
+                None => html!(<span class="pf-v6-u-text-color-subtle">{"wie Name"}</span>),
             }),
             Columns::Schaechte => Cell::new(owner.schacht_count.into_prop_value()),
             Columns::Ducts => Cell::new(if owner.delivered_duct_count > 0 {
