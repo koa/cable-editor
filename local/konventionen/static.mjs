@@ -197,7 +197,7 @@ const rules = [
     id: 'knopf-als-link',
     message: 'Link im Aussehen eines Knopfs: PlanButton (components/plan_link.rs) statt der Klassen von pf-v6-c-button',
     find: (f) =>
-      ['plan_link.rs', 'icon_button.rs', 'print_page.rs', 'table.rs'].some((name) => f.rel === path.join('components', name))
+      ['plan_link.rs', 'icon_button.rs', 'print_page.rs', 'table.rs', 'jump_links.rs'].some((name) => f.rel === path.join('components', name))
         ? []
         : grep(f, /pf-v6-c-button(?![\w-])/).map((line) => ({ line })),
   },

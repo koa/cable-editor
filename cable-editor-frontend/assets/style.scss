@@ -231,41 +231,6 @@ body {
     }
   }
 
-  .panel-hierarchy-tree {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-
-    .panel-tree-node {
-      display: inline-flex;
-      align-items: center;
-      padding: 6px 12px;
-      border-radius: 4px;
-      background: var(--pf-t--global--background--color--secondary--default);
-      border: 1px solid var(--pf-t--global--border--color--default);
-      color: var(--pf-t--global--text--color--regular);
-      text-decoration: none;
-      transition: background 0.15s ease-in-out;
-
-      &:hover {
-        background: var(--pf-t--global--background--color--primary--hover);
-        border-color: var(--pf-t--global--border--color--hover);
-      }
-
-      .port-count-tag {
-        font-size: 0.8rem;
-        color: var(--pf-t--global--text--color--subtle);
-      }
-    }
-
-    // Indented by the panel's depth below the root panel
-    @for $level from 1 through 4 {
-      .panel-tree-node--level-#{$level} {
-        margin-inline-start: $level * 1.25rem;
-      }
-    }
-  }
-
   .panel-overview-section {
     background: var(--pf-t--global--background--color--primary--default);
     border: 1px solid var(--pf-t--global--border--color--default);
@@ -541,8 +506,7 @@ body {
   nav,
   aside,
   button,
-  .pf-v6-c-button,
-  .panel-toc-card {
+  .pf-v6-c-button {
     display: none !important;
     height: 0 !important;
     min-height: 0 !important;
@@ -610,21 +574,6 @@ body {
     }
   }
 }
-// Collapsible section (<details>): the summary holds a heading
-.disclosure {
-  > summary {
-    cursor: pointer;
-
-    > .pf-v6-c-title {
-      display: inline;
-    }
-  }
-
-  &[open] > summary {
-    margin-block-end: var(--pf-t--global--spacer--md);
-  }
-}
-
 // Panels on the Schacht overview (pages/cabinet/overview.rs), indented by their depth
 .schacht-panels {
   margin-block-end: var(--pf-t--global--spacer--lg);

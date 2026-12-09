@@ -173,8 +173,10 @@ und was das Backend liefert, steht in `fehlermeldungen.md`, der Aufbau des Bread
   PatternFly auf HTML-Elementen. Ausnahmen, weil patternfly-yew es nicht kann: Links mit dem
   Aussehen eines Knopfs (`PlanButton`, ein `Button` ist kein Link), Knöpfe mit
   `title` (`IconButton`, `PrintPageButton`), das eigene `PopupMenu`, Seite und Breadcrumb im
-  Router, die Data-List der Panels (patternfly-yew hat keine) und das Faser-Label
-  (`FiberLabel`: eigene Farben, `Label` kennt nur seine Palette).
+  Router, die Data-List der Panels (patternfly-yew hat keine), das Faser-Label
+  (`FiberLabel`: eigene Farben, `Label` kennt nur seine Palette) und die Sprunglinks
+  (`components/jump_links.rs` `JumpLinks`, PatternFlys JumpLinks, so geschrieben wie die
+  Komponenten von patternfly-yew, damit sie dorthin gehen könnten).
 - **Layout ohne `style`:** was nebeneinander oder untereinander steht, ordnen `Flex`, `Split`,
   `Stack` oder `InputGroup` von patternfly-yew; Abstände geben Utility-Klassen
   (`pf-v6-u-mt-md`), alles andere eine Klasse in `style.scss` (auch die Druckansicht). Ein

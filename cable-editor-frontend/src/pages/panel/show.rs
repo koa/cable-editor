@@ -5,11 +5,12 @@ use crate::components::table::ListTable;
 use crate::graphql::authenticated::current_user::Role;
 use crate::graphql::authenticated::list_plans::BASELINE_PLAN_ID;
 use crate::graphql::authenticated::{local_time, port_label};
+use crate::util::get_role;
 use crate::util::request;
-use crate::util::{get_role, is_wide_screen};
 use crate::{
     components::{
         fiber::FiberNumber,
+        jump_links::{JumpLinks, JumpLinksExpandable, JumpLinksItem},
         label_printer::PanelLabelButton,
         links::{CableLink, PanelLink, SchachtLink},
         plan_link::PlanButton,
@@ -28,10 +29,12 @@ use crate::{
 use cable_editor_common::ObjectKind;
 use patternfly_yew::prelude::{
     Card, CardBody, CardTitle, Cell, CellContext, Color, ColumnWidth, Divider, Icon, Label, Level,
-    TableColumn, TableEntryRenderer, TableHeader, Title,
+    TableColumn, TableEntryRenderer, TableHeader, Title, WithBreakpointExt,
 };
 use std::rc::Rc;
-use yew::{Callback, Component, Context, Html, Properties, classes, html, html_nested};
+use yew::{
+    Callback, Component, Context, Html, Properties, classes, html, html_nested, virtual_dom::VChild,
+};
 
 #[derive(Properties, PartialEq, Clone)]
 pub struct ShowPanelProps {
@@ -135,12 +138,28 @@ impl ShowPanel {
 
         let schacht = &root_planned.panel.schacht;
         let root_panel = &root_planned.panel;
-        let child_panels_with_ports: Vec<&PlannedChildPanelOverview> = root_planned
-            .all_children_recursive
-            .iter()
-            .filter(|c| !c.ports.is_empty())
-            .collect();
+        // In the order of the tree, as the backend lists them level by level
+        let mut child_panels_with_ports = Vec::new();
+        in_tree_order(
+            &root_planned.all_children_recursive,
+            root_panel.id,
+            &mut child_panels_with_ports,
+        );
+        child_panels_with_ports.retain(|c| !c.ports.is_empty());
         let has_root_ports = !root_planned.ports.is_empty();
+        let below_root = jump_links(&root_planned.all_children_recursive, root_panel.id);
+        let jump_links = if has_root_ports {
+            vec![html_nested! {
+                <JumpLinksItem
+                    href="#panel-root"
+                    label={jump_link_label(root_panel.name.as_deref().unwrap_or("Panel"), root_planned.ports.len())}
+                >
+                    {for below_root}
+                </JumpLinksItem>
+            }]
+        } else {
+            below_root
+        };
         // Calculate summary metrics
         let total_panels = (if has_root_ports { 1 } else { 0 }) + child_panels_with_ports.len();
         let mut total_ports = if has_root_ports {
@@ -229,51 +248,19 @@ impl ShowPanel {
                     </CardBody>
                 </Card>
 
-                // --- Hierarchy Navigation Links (if multiple panels with ports) ---
                 if total_panels > 1 {
-                    <div class="no-print pf-v6-u-mb-lg panel-toc-card">
+                    <div class="no-print pf-v6-u-mb-lg">
                         <Card>
                             <CardBody>
                                 // Collapsed on phones, where it would push the ports below the fold
-                                <details class="disclosure" open={is_wide_screen()}>
-                                <summary>
-                                    <Title level={Level::H2} size={patternfly_yew::prelude::Size::Medium}>
-                                        {Icon::Folder}
-                                        <span class="pf-v6-u-ml-sm">{"Schnellnavigation"}</span>
-                                    </Title>
-                                </summary>
-                                <div class="panel-hierarchy-tree">
-                                    if has_root_ports {
-                                        <a href="#panel-root" class="panel-tree-node root-node">
-                                            {Icon::FolderOpen}
-                                            <span class="pf-v6-u-ml-xs pf-v6-u-font-weight-bold">
-                                                {root_panel.name.as_deref().unwrap_or("Panel")}
-                                            </span>
-                                            <span class="pf-v6-u-ml-sm port-count-tag">
-                                                {format!("({} Ports)", root_planned.ports.len())}
-                                            </span>
-                                        </a>
-                                    }
-                                    { for child_panels_with_ports.iter().map(|child| {
-                                        let anchor_id = format!("panel-child-{}", child.panel.id);
-                                        // Indented by its depth below the root panel
-                                        let level = child.panel.parent_chain.len().clamp(1, 4);
-                                        let child_name = child.panel.name.as_deref().unwrap_or("Kassette");
-                                        html! {
-                                            <a
-                                                href={format!("#{anchor_id}")}
-                                                class={format!("panel-tree-node child-node panel-tree-node--level-{level}")}
-                                            >
-                                                {Icon::AngleRight}
-                                                <span class="pf-v6-u-ml-xs">{child_name}</span>
-                                                <span class="pf-v6-u-ml-sm port-count-tag">
-                                                    {format!("({} Ports)", child.ports.len())}
-                                                </span>
-                                            </a>
-                                        }
-                                    })}
-                                </div>
-                                </details>
+                                <JumpLinks
+                                    aria_label="Schnellnavigation"
+                                    label="Schnellnavigation"
+                                    vertical=true
+                                    expandable={[JumpLinksExpandable::Expandable.all(), JumpLinksExpandable::NonExpandable.md()]}
+                                >
+                                    {for jump_links}
+                                </JumpLinks>
                             </CardBody>
                         </Card>
                     </div>
@@ -617,6 +604,50 @@ fn count_modified_ports(ports: &[PlannedPort]) -> usize {
         .count()
 }
 
+/// The panels below `parent` in the order of the tree, depth first
+fn in_tree_order<'a>(
+    all: &'a [PlannedChildPanelOverview],
+    parent: i32,
+    out: &mut Vec<&'a PlannedChildPanelOverview>,
+) {
+    for child in all.iter().filter(|c| c.panel.parent_id == Some(parent)) {
+        out.push(child);
+        in_tree_order(all, child.panel.id, out);
+    }
+}
+
+/// The jump links to the panels with ports below `parent`, nested like the panels; a panel
+/// without ports has no section, its children take its place
+fn jump_links(all: &[PlannedChildPanelOverview], parent: i32) -> Vec<VChild<JumpLinksItem>> {
+    let mut items = Vec::new();
+    for child in all.iter().filter(|c| c.panel.parent_id == Some(parent)) {
+        let below = jump_links(all, child.panel.id);
+        if child.ports.is_empty() {
+            items.extend(below);
+        } else {
+            let name = child.panel.name.as_deref().unwrap_or("Kassette");
+            items.push(html_nested! {
+                <JumpLinksItem
+                    href={format!("#panel-child-{}", child.panel.id)}
+                    label={jump_link_label(name, child.ports.len())}
+                >
+                    {for below}
+                </JumpLinksItem>
+            });
+        }
+    }
+    items
+}
+
+fn jump_link_label(name: &str, ports: usize) -> Html {
+    html! {
+        <>
+            {name.to_string()}
+            <span class="pf-v6-u-ml-sm pf-v6-u-text-color-subtle">{format!("({ports} Ports)")}</span>
+        </>
+    }
+}
+
 /// Where the fiber ends: the last port the signal reaches or, running on from it, the cable end
 /// whose fiber is on no port
 fn view_destination(end: &SignalEnd) -> Html {
@@ -686,5 +717,36 @@ fn port_type_label(port_type: PortType) -> (&'static str, Color) {
         PortType::Splice => ("Spleiss", Color::Green),
         PortType::Connector => ("Stecker", Color::Teal),
         PortType::Loop => ("Loop", Color::Purple),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::in_tree_order;
+    use crate::graphql::authenticated::panel_overview::{
+        ChildPanelDetail, PlannedChildPanelOverview,
+    };
+
+    fn panel(id: i32, parent_id: i32) -> PlannedChildPanelOverview {
+        PlannedChildPanelOverview {
+            panel: ChildPanelDetail {
+                id,
+                name: None,
+                parent_id: Some(parent_id),
+                parent_order: None,
+                parent_chain: Vec::new(),
+            },
+            ports: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn sections_follow_the_tree() {
+        // As the backend lists them, level by level: 2 and 3 below the root 1, 4 below 2
+        let all = [panel(2, 1), panel(3, 1), panel(4, 2)];
+        let mut ordered = Vec::new();
+        in_tree_order(&all, 1, &mut ordered);
+        let ids: Vec<i32> = ordered.iter().map(|c| c.panel.id).collect();
+        assert_eq!(ids, [2, 4, 3]);
     }
 }

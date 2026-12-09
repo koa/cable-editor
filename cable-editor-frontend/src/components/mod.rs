@@ -2,6 +2,7 @@ pub mod details;
 pub mod dialog;
 pub mod fiber;
 pub mod icon_button;
+pub mod jump_links;
 pub mod label_printer;
 pub mod links;
 pub mod load;
