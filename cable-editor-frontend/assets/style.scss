@@ -1,19 +1,9 @@
-// only required if you are using the icons-far or icons-fab feature
-// $fa-font-path: "webfonts";
+// Font Awesome 7 for the names of icons newer than PatternFly's Font Awesome 5 (icons.rs)
 @import "../node/node_modules/@fortawesome/fontawesome-free/scss/fontawesome";
-@import "../node/node_modules/@fortawesome/fontawesome-free/scss/brands";
 
 // PatternFly styles
 @import "../node/node_modules/@patternfly/patternfly/patternfly.scss";
 @import "../node/node_modules/@patternfly/patternfly/patternfly-addons.scss";
-
-@font-face {
-  font-family: "Font Awesome 7 Brands";
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  //src: url("./webfonts/fa-brands-400.woff2");
-}
 
 // Label font (components/label_printer.rs), copied to the dist root by index.html
 @font-face {
@@ -263,11 +253,6 @@ body {
       .panel-section-title-wrapper {
         display: flex;
         flex-direction: column;
-      }
-
-      .panel-section-title {
-        margin: 0;
-        font-weight: 600;
       }
 
       .panel-section-actions {
