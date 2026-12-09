@@ -175,7 +175,7 @@ body {
    ========================================================================= */
 
 .print-only {
-  display: none !important;
+  display: none;
 }
 
 .panel-overview-container {
@@ -434,47 +434,46 @@ body {
     size: auto;
   }
 
-  html,
-  body {
-    height: auto !important;
-    min-height: 0 !important;
-    overflow: visible !important;
-    background: #ffffff !important;
-    margin: 0 !important;
-    padding: 0 !important;
+  // Fibre colours and labels as on screen (inherited by everything); as high as the content, not
+  // the window, so it breaks into pages
+  html {
+    print-color-adjust: exact;
   }
 
+  html,
+  body {
+    height: auto;
+  }
+
+  // PatternFly's page layout as plain white blocks, without its spacing: grid and flex
+  // containers don't break across pages in every browser
+  body,
   .pf-v6-c-page,
+  .pf-v6-c-page__main-container,
   .pf-v6-c-page__main,
-  div.pf-v6-c-page__main-container,
   .pf-v6-c-page__main-section,
   .pf-v6-c-page__main-body {
-    display: block !important;
-    height: auto !important;
-    min-height: 0 !important;
-    max-height: none !important;
-    overflow: visible !important;
-    background: #ffffff !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    border: none !important;
+    display: block;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: #ffffff;
   }
 
   // Pages with their own print header (panel overview) don't print the page title
   .pf-v6-c-page__main:has(.print-only) .page-title {
-    display: none !important;
+    display: none;
   }
 
   .print-only {
-    display: block !important;
-    margin: 0 0 12px 0 !important;
-    padding: 0 !important;
+    display: block;
+    margin-block-end: 12px;
   }
 
   // The panel overview's header and footer on paper (pages/panel/show.rs)
   .panel-overview__print-header {
     border-bottom: 2px solid #000;
-    padding-bottom: 8px !important;
+    padding-bottom: 8px;
 
     h1 {
       font-size: 20pt;
@@ -491,89 +490,65 @@ body {
 
   .panel-overview__print-footer {
     border-top: 1px solid #ccc;
-    padding-top: 8px !important;
-    margin-top: 24px !important;
+    padding-top: 8px;
+    margin-top: 24px;
     font-size: 9pt;
     color: #666;
     text-align: right;
   }
 
+  // Controls and navigation stay on screen; a utility like PatternFly's, so it wins over every
+  // component's display
   .no-print,
-  .pf-v6-c-page__sidebar,
-  .pf-v6-c-masthead,
-  .pf-v6-c-page__header,
-  header,
   nav,
-  aside,
   button,
   .pf-v6-c-button {
     display: none !important;
-    height: 0 !important;
-    min-height: 0 !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    overflow: hidden !important;
   }
 
+  // The universal selector loses against every class without it
   * {
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
     box-shadow: none !important;
   }
 
   .panel-overview-container {
-    max-width: 100% !important;
-    margin: 0 !important;
-    padding: 0 !important;
+    max-width: 100%;
 
     .panel-summary-card {
-      border: 1px solid #000000 !important;
-      margin-bottom: 12px !important;
-      page-break-inside: avoid !important;
-      break-inside: avoid !important;
+      border: 1px solid #000000;
+      break-inside: avoid;
     }
 
     .panel-overview-section {
-      border: 1px solid #666666 !important;
-      margin-bottom: 16px !important;
-      page-break-inside: auto !important;
-      break-inside: auto !important;
+      border: 1px solid #666666;
 
       .panel-section-header {
-        background: #eaeaea !important;
-        border-bottom: 1px solid #666666 !important;
-        page-break-after: avoid !important;
-        break-after: avoid !important;
+        background: #eaeaea;
+        border-bottom: 1px solid #666666;
+        break-after: avoid;
       }
     }
 
     .panel-connections-table {
-      display: table !important;
-      width: 100% !important;
-      border: 1px solid #666666 !important;
-
-      thead {
-        display: table-header-group !important;
-      }
+      border: 1px solid #666666;
 
       th {
-        background: #f0f0f0 !important;
-        border-bottom: 2px solid #000000 !important;
-        color: #000000 !important;
+        background: #f0f0f0;
+        border-bottom: 2px solid #000000;
+        color: #000000;
       }
 
       td {
-        border-bottom: 1px solid #cccccc !important;
+        border-bottom: 1px solid #cccccc;
       }
 
-      .port-row,
       tr {
-        page-break-inside: avoid !important;
-        break-inside: avoid !important;
+        break-inside: avoid;
       }
     }
   }
 }
+
 // Panels on the Schacht overview (pages/cabinet/overview.rs), indented by their depth
 .schacht-panels {
   margin-block-end: var(--pf-t--global--spacer--lg);
