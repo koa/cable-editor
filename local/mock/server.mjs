@@ -544,6 +544,15 @@ const signalEnd = (planId, portId, side, alongFiber) => {
     openSchacht: c && endsAt(c, schachtId) ? schacht(farOf(cableId, schachtId)) : null,
   };
 };
+// The plans using the ports, with how many each (UserError::PortsInUse)
+const refusePortsInUse = (portIds) => {
+  const used = [[0, baseUsage], ...Object.entries(planUsage).map(([id, rows]) => [Number(id), rows])]
+    .map(([planId, rows]) => [plan(planId).name, new Set(rows.filter((u) => portIds.includes(u[0])).map((u) => u[0])).size])
+    .filter(([, count]) => count > 0)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([name, count]) => ({ plan: name, ports: count }));
+  if (used.length) refuse('PortsInUse', { plans: used });
+};
 // Like the backend's effective_port_usage: a removed fiber is no usage
 const effectiveUsage = (planId, portId, side) => {
   const u = portUsage(planId, portId, side);
@@ -688,7 +697,16 @@ const root = {
     return cable(cableId) ?? cable(11);
   },
   createPanel: () => true, createPlan: () => true,
-  updateCabinetPanels: () => true, updatePanelPorts: () => true, setPortUsage: () => true,
+  // Like the backend: ports (also of deleted panels) holding a fiber or changed in a plan stay
+  updateCabinetPanels: ({ deletes }) => {
+    refusePortsInUse(ports.filter((p) => deletes.includes(p.panelId)).map((p) => p.id));
+    return true;
+  },
+  updatePanelPorts: ({ deletes }) => {
+    refusePortsInUse(deletes);
+    return true;
+  },
+  setPortUsage: () => true,
   updatePlan: ({ planId }) => plan(planId), implementPlan: ({ planId }) => plan(planId),
   setNetboxActivePlan: ({ planId }) => {
     if (!plan(planId)) refuse('NotFound', { kind: 'Plan', id: planId });

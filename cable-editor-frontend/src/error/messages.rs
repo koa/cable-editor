@@ -75,6 +75,13 @@ pub fn user_error(error: &UserError) -> String {
                 .map(|PlanPorts { plan, ports }| format!("{plan}: {ports}"))
                 .join(", ")
         ),
+        UserError::PortsInUse { plans } => format!(
+            "Ports sind noch belegt oder in Planungen geändert ({}), zuerst die Fasern lösen",
+            plans
+                .iter()
+                .map(|PlanPorts { plan, ports }| format!("{plan}: {ports}"))
+                .join(", ")
+        ),
         UserError::DuctsNotConnected { duct, next } => {
             format!("Die Trassen {duct} und {next} sind nicht verbunden")
         }

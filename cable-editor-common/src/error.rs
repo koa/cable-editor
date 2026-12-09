@@ -148,6 +148,12 @@ pub enum UserError {
         schacht: i32,
     },
 
+    // Panels and ports
+    /// Ports to delete (also with their panel) hold a fiber or are changed in these plans
+    PortsInUse {
+        plans: Box<[PlanPorts]>,
+    },
+
     // Port usages
     /// The change would leave these port usages not fitting their cables
     PortUsagesBroken {

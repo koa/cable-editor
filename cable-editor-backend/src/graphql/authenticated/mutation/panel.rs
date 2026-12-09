@@ -15,11 +15,11 @@ use crate::{
 };
 use async_graphql::{Context, InputObject, Object, OneofObject};
 use async_recursion::async_recursion;
-use cable_editor_common::UserError;
+use cable_editor_common::{UserError, error::PlanPorts};
 use diesel::{
-    ExpressionMethods, QueryDsl,
+    AggregateExpressionMethods, ExpressionMethods, QueryDsl,
     associations::HasTable,
-    dsl::{exists, max},
+    dsl::{count, exists, max},
 };
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use std::collections::{HashMap, HashSet};
@@ -76,8 +76,19 @@ impl PanelMutation {
             .collect();
         ensure_panels_in_schacht(conn, cabinet_id, &stored).await?;
 
-        // 1. The deletions first
+        // 1. The deletions first, with their ports if no plan uses them
         if !deletes.is_empty() {
+            let ports: Vec<i32> = schema::panel_port::table
+                .filter(schema::panel_port::panel_id.eq_any(&deletes))
+                .select(schema::panel_port::id)
+                .load(conn)
+                .await?;
+            ensure_ports_unused(conn, &ports).await?;
+            diesel::delete(
+                schema::panel_port::table.filter(schema::panel_port::panel_id.eq_any(&deletes)),
+            )
+            .execute(conn)
+            .await?;
             diesel::delete(schema::panel::table.filter(schema::panel::id.eq_any(&deletes)))
                 .execute(conn)
                 .await?;
@@ -158,8 +169,9 @@ impl PanelMutation {
             .collect();
         ensure_ports_of_panel(conn, panel_id, &stored).await?;
 
-        // 1. The deletions first
+        // 1. The deletions first, if no plan uses them
         if !deletes.is_empty() {
+            ensure_ports_unused(conn, &deletes).await?;
             diesel::delete(
                 schema::panel_port::table.filter(schema::panel_port::id.eq_any(&deletes)),
             )
@@ -445,6 +457,37 @@ async fn ensure_panels_in_schacht(
         Ok(())
     } else {
         Err(UserError::InvalidRequest.into())
+    }
+}
+
+/// Refuses to delete ports holding a fiber or changed in a plan (a row without fiber removes the
+/// baseline's), naming the plans with how many of the ports each uses
+async fn ensure_ports_unused(conn: &mut AsyncPgConnection, port_ids: &[i32]) -> ApiResult<()> {
+    if port_ids.is_empty() {
+        return Ok(());
+    }
+    let usages: Vec<(String, i64)> = schema::port_usage::table
+        .inner_join(schema::plan::table)
+        .filter(schema::port_usage::port_id.eq_any(port_ids))
+        .group_by(schema::plan::name)
+        .select((
+            schema::plan::name,
+            count(schema::port_usage::port_id).aggregate_distinct(),
+        ))
+        .order_by(schema::plan::name)
+        .load(conn)
+        .await?;
+    if usages.is_empty() {
+        Ok(())
+    } else {
+        let plans = usages
+            .into_iter()
+            .map(|(plan, ports)| PlanPorts {
+                plan: plan.into(),
+                ports,
+            })
+            .collect();
+        Err(UserError::PortsInUse { plans }.into())
     }
 }
 

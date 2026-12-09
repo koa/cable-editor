@@ -301,6 +301,20 @@ await refused('updatePanelPorts deleting another panel\'s port', panelPorts, { p
 await refused('updatePanelPorts changing another panel\'s port', panelPorts,
   { p: panelIds[4], c: [{ id: { id: ports[6][5] }, order: 6, label: 'x', portType: 'SPLICE' }], d: [] }, { code: 'InvalidRequest' });
 await refused('createPanel below another Schacht\'s panel', 'mutation($p:Int!){ createPanel(panel:{name:"X", schachtId:4, children:[]}, parentPanel:$p) }', { p: panelIds[6] }, { code: 'InvalidRequest' });
+// Ports holding a fiber or changed in a plan aren't deleted, also not with their panel; unused
+// ones go with it
+await refused('updatePanelPorts deleting a used port', panelPorts, { p: panelIds[4], c: [], d: [ports[4][0]] }, { code: 'PortsInUse' });
+await refused('updateCabinetPanels deleting a panel with used ports', cabinetPanels, { s: 4, c: [], d: [panelIds[4]] }, { code: 'PortsInUse' });
+{
+  const rack = (await gql('{ schacht(schachtId:4){ rootPanels { id } } }')).schacht.rootPanels[0].id;
+  await gql(cabinetPanels, { s: 4, c: [{ id: { temporary: 'spare' }, name: 'Ersatz', order: 9, parentId: { id: rack } }], d: [] });
+  const { schacht } = await gql('{ schacht(schachtId:4){ rootPanels { children { id name } } } }');
+  const spare = schacht.rootPanels[0].children.find((panel) => panel.name === 'Ersatz').id;
+  await gql(panelPorts, { p: spare, c: [{ id: { temporary: 'x' }, order: 1, label: '1', portType: 'SPLICE' }], d: [] });
+  await gql(cabinetPanels, { s: 4, c: [], d: [spare] });
+  const after = await gql('{ schacht(schachtId:4){ rootPanels { children { id } } } }');
+  check('updateCabinetPanels deletes an unused panel with its ports', !after.schacht.rootPanels[0].children.some((panel) => panel.id === spare));
+}
 await refused('createCable without path', 'mutation{ createCable(name:"Leer", fibers:{bundleCount:1,fiberCount:12}, path:[]){ id } }', {}, { code: 'CableWithoutSegment' });
 const spare = (await gql('mutation{ createCable(name:"Reserve", fibers:{bundleCount:2,fiberCount:6}, path:[5]){ id bundleCount fiberCount } }')).createCable;
 check('createCable stores the structure', spare.bundleCount === 2 && spare.fiberCount === 6);
