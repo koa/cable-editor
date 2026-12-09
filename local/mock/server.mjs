@@ -508,8 +508,40 @@ const portUsage = (planId, portId, side) => {
     fiber: cableId === null ? null : { bundle, fiber, cable: () => cable(cableId) },
     port: () => panelPort(portId), plan: () => plan(planId),
     otherSide: ({ planId: plan }) => effectiveUsage(plan, portId, side === 'FRONT' ? 'BACK' : 'FRONT'),
-    // Simplified trace: the fiber ends at this port
-    cableSideEndPort: () => null, panelSideEndPort: () => portUsage(planId, portId, side),
+    cableSideEnd: () => signalEnd(planId, portId, side, true),
+    panelSideEnd: () => signalEnd(planId, portId, side, false),
+  };
+};
+// Like the backend's PortUsage::trace: along the fiber to the next port and through a port to its
+// other side, alternately; none if it runs in a circle
+const signalEnd = (planId, portId, side, alongFiber) => {
+  const used = (p, s) => {
+    const row = usageRow(planId, p, s)?.row;
+    return row && row[2] !== null ? row : null;
+  };
+  const all = ports.flatMap((p) => [used(p.id, 'FRONT'), used(p.id, 'BACK')]).filter(Boolean);
+  let row = usageRow(planId, portId, side)?.row;
+  if (!row) return null;
+  const visited = new Set([`${portId}${side}`]);
+  for (;;) {
+    const [port, s, cableId, bundle, fiber] = row;
+    const next = alongFiber
+      ? all.find((u) => u[2] === cableId && u[3] === bundle && u[4] === fiber && u[0] !== port)
+      : used(port, s === 'FRONT' ? 'BACK' : 'FRONT');
+    if (!next) break;
+    if (visited.has(`${next[0]}${next[1]}`)) return null;
+    visited.add(`${next[0]}${next[1]}`);
+    row = next;
+    alongFiber = !alongFiber;
+  }
+  const [port, s, cableId, bundle, fiber] = row;
+  const open = alongFiber && cableId !== null;
+  const schachtId = panelRows.find((r) => r[0] === ports.find((p) => p.id === port).panelId)[2];
+  const c = open ? cableRows.find((r) => r[0] === cableId) : null;
+  return {
+    port: portUsage(planId, port, s),
+    openFiber: open ? { bundle, fiber, cable: () => cable(cableId) } : null,
+    openSchacht: c && endsAt(c, schachtId) ? schacht(farOf(cableId, schachtId)) : null,
   };
 };
 // Like the backend's effective_port_usage: a removed fiber is no usage

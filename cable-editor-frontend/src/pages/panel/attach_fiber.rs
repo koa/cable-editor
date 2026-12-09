@@ -16,7 +16,7 @@ use crate::{
         PortSide, PortType,
         connections::{
             CableEnd, FiberKeyInput, FiberOwnEnd, NOT_ENDING, PlannedPanel, PlannedPort,
-            PortUsageInput, PortUsageUpdateAction, UpdatePortUsage, UsedEndPort,
+            PortUsageInput, PortUsageUpdateAction, SignalEnd, UpdatePortUsage,
         },
         port_label,
     },
@@ -681,7 +681,7 @@ impl AttachFiber {
                     .other_end
                     .as_ref()
                     .and_then(|e| e.used_port.as_ref())
-                    .and_then(|u| u.panel_side_end_port.as_ref())
+                    .and_then(|u| u.panel_side_end.as_ref())
                     .map(|end_port| format!(" ({end_port})"))
                     .unwrap_or_default();
 
@@ -800,6 +800,6 @@ fn cable_end_label(option: Option<&FiberOwnEnd>) -> Option<String> {
     option
         .and_then(|f| f.other_end.as_ref())
         .and_then(|e| e.used_port.as_ref())
-        .and_then(|p| p.panel_side_end_port.as_ref())
-        .map(UsedEndPort::to_string)
+        .and_then(|p| p.panel_side_end.as_ref())
+        .map(SignalEnd::to_string)
 }

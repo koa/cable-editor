@@ -2,14 +2,18 @@ use crate::db::entity::plan::BASELINE_PLAN_ID;
 use crate::graphql::error::ApiResult;
 use crate::{
     db::{
-        entity::{cable::Fiber, plan::Plan, schacht::Schacht},
+        entity::{
+            cable::{Cable, Fiber},
+            plan::Plan,
+            schacht::Schacht,
+        },
         schema,
     },
     graphql::{
         authenticated::get_connection,
         loader::{
-            EffectiveUsage, PanelId, PanelParentChain, PanelPortId, PanelPorts, PlanId, SchachtId,
-            get_loader, load_one,
+            CableId, EffectiveUsage, PanelId, PanelParentChain, PanelPortId, PanelPorts, PlanId,
+            SchachtId, get_loader, load_one,
         },
     },
     netbox::{
@@ -191,7 +195,7 @@ impl PortUsage {
                      END
                 WHERE NOT w.closed
             )
-            SELECT port_id, side, cable, bundle, fiber, plan_id, closed
+            SELECT step, port_id, side, cable, bundle, fiber, plan_id, closed
             FROM walk
             ORDER BY step, port_id, side
             "#,
@@ -210,6 +214,14 @@ impl PortUsage {
         .load::<TraceStep>(connection)
         .await?;
         let looped = steps.last().is_some_and(|step| step.closed);
+        let first_offset = match first {
+            FirstHop::Fiber => 0,
+            FirstHop::Port => 1,
+        };
+        // The hop after the last usage went along its fiber and found no port there
+        let open = steps.last().is_some_and(|step| {
+            !step.closed && step.usage.cable.is_some() && (step.step + first_offset) % 2 == 0
+        });
         Ok(Trace {
             usages: steps
                 .into_iter()
@@ -217,6 +229,7 @@ impl PortUsage {
                 .map(|step| step.usage)
                 .collect(),
             looped,
+            open,
         })
     }
 }
@@ -232,6 +245,8 @@ pub struct Trace {
     pub usages: Box<[PortUsage]>,
     /// It came back to a usage it reached already
     pub looped: bool,
+    /// The last usage's fiber leads on into its cable, whose other end is on no port
+    pub open: bool,
 }
 
 impl Trace {
@@ -243,10 +258,53 @@ impl Trace {
             self.usages.last().copied()
         }
     }
+    /// Where the signal ends, none if it runs in a circle
+    pub fn signal_end(&self) -> Option<SignalEnd> {
+        self.end().map(|port| SignalEnd {
+            port,
+            open: self.open,
+        })
+    }
+}
+
+/// Where a signal ends: at the last port it reaches or, leaving it on the fiber, at the other end
+/// of that fiber's cable, which is on no port there
+pub struct SignalEnd {
+    port: PortUsage,
+    open: bool,
+}
+
+#[Object]
+impl SignalEnd {
+    /// The last port the signal reaches
+    async fn port(&self) -> &PortUsage {
+        &self.port
+    }
+    /// The fiber the signal leaves that port on, its other end on no port; none if the signal
+    /// ends at the port
+    async fn open_fiber(&self) -> Option<Fiber> {
+        self.open.then(|| self.port.used_fiber()).flatten()
+    }
+    /// Where the cable of `openFiber` ends; none without `openFiber` or if the cable doesn't end
+    /// in the port's Schacht
+    async fn open_schacht(&self, ctx: &Context<'_>) -> ApiResult<Option<Schacht>> {
+        let Some(fiber) = self.open.then(|| self.port.used_fiber()).flatten() else {
+            return Ok(None);
+        };
+        let port: PanelPort = load_one(ctx, PanelPortId(self.port.port_id)).await?;
+        let panel: Panel = load_one(ctx, PanelId(port.panel_id)).await?;
+        let cable: Cable = load_one(ctx, CableId(fiber.cable)).await?;
+        match cable.other_end_of_path(ctx, panel.schacht_id).await? {
+            Some(schacht) => Ok(Some(load_one(ctx, SchachtId(schacht)).await?)),
+            None => Ok(None),
+        }
+    }
 }
 
 #[derive(QueryableByName)]
 struct TraceStep {
+    #[diesel(sql_type = Integer)]
+    step: i32,
     #[diesel(embed)]
     usage: PortUsage,
     /// The usage was reached already
@@ -283,28 +341,29 @@ impl PortUsage {
         self.plan_id != BASELINE_PLAN_ID
     }
     /// Where the signal ends following the fiber into the cable, none if it runs in a circle
-    async fn cable_side_end_port(
+    async fn cable_side_end(
         &self,
         ctx: &Context<'_>,
         plan_id: i32,
-    ) -> ApiResult<Option<PortUsage>> {
-        let mut connection = get_connection(ctx).await?;
-        Ok(self
-            .trace(&mut connection, plan_id, FirstHop::Fiber)
-            .await?
-            .end())
+    ) -> ApiResult<Option<SignalEnd>> {
+        let trace = {
+            let mut connection = get_connection(ctx).await?;
+            self.trace(&mut connection, plan_id, FirstHop::Fiber)
+                .await?
+        };
+        Ok(trace.signal_end())
     }
     /// Where the signal ends going through the port first, none if it runs in a circle
-    async fn panel_side_end_port(
+    async fn panel_side_end(
         &self,
         ctx: &Context<'_>,
         plan_id: i32,
-    ) -> ApiResult<Option<PortUsage>> {
-        let mut connection = get_connection(ctx).await?;
-        Ok(self
-            .trace(&mut connection, plan_id, FirstHop::Port)
-            .await?
-            .end())
+    ) -> ApiResult<Option<SignalEnd>> {
+        let trace = {
+            let mut connection = get_connection(ctx).await?;
+            self.trace(&mut connection, plan_id, FirstHop::Port).await?
+        };
+        Ok(trace.signal_end())
     }
 }
 

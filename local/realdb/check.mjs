@@ -139,7 +139,7 @@ check('used ports in the plan', JSON.stringify(used) === JSON.stringify({ K1: '4
 const farEnds = overview.schacht.cables.map((end) => `${end.cable.name}:${end.path.farSchacht.name}`).sort().join();
 check('cable ends seen from the Schacht', farEnds === 'K1:Berg 1654,K2:Grosswies,K4:Bühl 985', farEnds);
 
-const planned = await gql('query($pl:Int!){ plan(planId:$pl) { rootPanels { panel { schacht { id } } allChildrenRecursive { ports { label usage(side:BACK) { fiber { cable { name } } modifiedInPlan cableSideEndPort(planId:$pl) { port { label } } } currentUsage(side:BACK) { fiber { cable { name } } } } } } } }', { pl: rebuild });
+const planned = await gql('query($pl:Int!){ plan(planId:$pl) { rootPanels { panel { schacht { id } } allChildrenRecursive { ports { label usage(side:BACK) { fiber { cable { name } } modifiedInPlan cableSideEnd(planId:$pl) { port { port { label } } } } currentUsage(side:BACK) { fiber { cable { name } } } } } } } }', { pl: rebuild });
 console.log(`plan panels${statements(planned)}`);
 const bergPorts = planned.plan.rootPanels.find((root) => root.panel.schacht.id === 4).allChildrenRecursive.flatMap((panel) => panel.ports);
 const described = bergPorts.map((port) => `${port.label}:${port.usage?.fiber.cable.name}${port.usage?.modifiedInPlan ? '*' : ''}/${port.currentUsage?.fiber.cable.name}`).join();
@@ -177,24 +177,32 @@ tree.listSchacht.forEach((schacht) => schacht.rootPanels.forEach((root) => walk(
 check('parent chains from the root down', wrongChains.length === 0, wrongChains.join());
 check('the baseline changes no ports', (await gql('{ plan(planId:0) { changedPorts { port { id } } } }')).plan.changedPorts.length === 0);
 // What a port holds in a plan: the plan's rows over the current state's, a removed fiber none
-const frontOfBerg1 = async (pl) => (await gql(`query($pl:Int!,$p:Int!){ plan(planId:$pl) { panel(panelId:$p) {
+const frontOfPort1 = async (pl, panel = panelIds[4]) => (await gql(`query($pl:Int!,$p:Int!){ plan(planId:$pl) { panel(panelId:$p) {
   ports { label usage(side:FRONT) { fiber { cable { name } }
-    cableSideEndPort(planId:$pl) { side port { label panel { schacht { name } } } }
-    panelSideEndPort(planId:$pl) { side port { label panel { schacht { name } } } }
-    otherSide(planId:$pl) { fiber { cable { name } fiber } } } } } } }`, { pl, p: panelIds[4] }))
+    cableSideEnd(planId:$pl) { port { side port { label panel { schacht { name } } } } openFiber { fiber } }
+    panelSideEnd(planId:$pl) { port { side port { label panel { schacht { name } } } }
+      openFiber { cable { name } bundle fiber } openSchacht { name } }
+    otherSide(planId:$pl) { fiber { cable { name } fiber } } } } } } }`, { pl, p: panel }))
   .plan.panel.ports.find((port) => port.label === '1').usage;
-const endText = (usage, end = usage.cableSideEndPort) => `${end.port.panel.schacht.name}:${end.port.label}:${end.side}`;
+const endText = (usage, end = usage.cableSideEnd) => `${end.port.port.panel.schacht.name}:${end.port.port.label}:${end.port.side}`;
 const cut = await planId('K2 in Grosswies ab');
 await gql('mutation($pl:Int!,$c:[PortUsageInput!]!){ setPortUsage(planId:$pl, changes:$c) }', {
   pl: cut,
   c: [{ portId: ports[6][0], side: 'BACK', fiber: { remove: true } }],
 });
-const berg1Now = await frontOfBerg1(0);
+const berg1Now = await frontOfPort1(0);
 const throughNow = endText(berg1Now);
-const throughCut = endText(await frontOfBerg1(cut));
+const throughCut = endText(await frontOfPort1(cut));
+// K3-1 in Grosswies, its port's back without fiber in the plan: it ends at the port
+const grosswiesCut = (await frontOfPort1(cut, panelIds[6])).panelSideEnd;
+check('through a port with a free other side: ends there', endText(null, grosswiesCut) === 'Grosswies:1:FRONT' && grosswiesCut.openFiber === null, JSON.stringify(grosswiesCut));
 // Through the port first: K1-1 on its back ends in Berg, its other end has no port
-const throughPort = endText(berg1Now, berg1Now.panelSideEndPort);
+const throughPort = endText(berg1Now, berg1Now.panelSideEnd);
 check('through the port to the end of the fiber behind it', throughPort === 'Berg:1:BACK', throughPort);
+// The fiber runs on from there into K1, on no port at its other end
+const open = berg1Now.panelSideEnd;
+const openText = `${open.openFiber?.cable.name}-${open.openFiber?.fiber}@${open.openSchacht?.name}`;
+check('the fiber running on from the last port ends open in its cable', openText.startsWith('K1-1@') && !openText.endsWith('@Berg') && !openText.endsWith('@undefined'), openText);
 check('the fiber leads on in the current state', throughNow === 'Grosswies:1:FRONT', throughNow);
 check('a fiber removed in the plan leads nowhere', throughCut === 'Berg:1:FRONT', throughCut);
 await gql('mutation($pl:Int!,$c:[PortUsageInput!]!){ setPortUsage(planId:$pl, changes:$c) }', {
@@ -202,8 +210,8 @@ await gql('mutation($pl:Int!,$c:[PortUsageInput!]!){ setPortUsage(planId:$pl, ch
   c: [{ portId: ports[6][0], side: 'BACK', fiber: { reset: true } }],
 });
 const otherSide = (usage) => `${usage.otherSide.fiber.cable.name}-${usage.otherSide.fiber.fiber}`;
-const otherNow = otherSide(await frontOfBerg1(0));
-const otherPlanned = otherSide(await frontOfBerg1(rebuild));
+const otherNow = otherSide(await frontOfPort1(0));
+const otherPlanned = otherSide(await frontOfPort1(rebuild));
 check('other side of a port in the plan', otherNow === 'K1-1' && otherPlanned === 'K4-1', `${otherNow} / ${otherPlanned}`);
 // Back to the current state, so the plan holds no cables for the checks below
 await gql('mutation($pl:Int!,$c:[PortUsageInput!]!){ setPortUsage(planId:$pl, changes:$c) }', {

@@ -21,7 +21,7 @@ use crate::{
 use cable_editor_common::ObjectKind;
 
 use crate::components::select::Select;
-use crate::graphql::authenticated::connections::{FiberOwnEnd, PortUsageUpdateAction, UsedEndPort};
+use crate::graphql::authenticated::connections::{FiberOwnEnd, PortUsageUpdateAction, SignalEnd};
 use itertools::Itertools;
 use patternfly_yew::prelude::{
     Alert, AlertType, Button, ButtonVariant, Cell, CellContext, FormGroup, Grid, GridItem, Icon,
@@ -67,8 +67,8 @@ struct FiberData {
     status: FiberStatus,
     modified_in_plan: bool,
     reset: bool,
-    end_port_a: Option<UsedEndPort>,
-    end_port_b: Option<UsedEndPort>,
+    end_port_a: Option<SignalEnd>,
+    end_port_b: Option<SignalEnd>,
 }
 
 /// A row of the matrix: one fiber
@@ -163,7 +163,7 @@ impl TableEntryRenderer<Columns> for FiberLoopEntry {
                 } else {
                     self.data.end_port_b.as_ref()
                 };
-                Cell::new(end_port.map(UsedEndPort::to_string).into_prop_value())
+                Cell::new(end_port.map(SignalEnd::to_string).into_prop_value())
             }
         }
     }
@@ -666,12 +666,12 @@ impl LoopPortEditor {
                 let end_port_a = fiber_a
                     .and_then(|f| f.other_end.as_ref())
                     .and_then(|e| e.used_port.as_ref())
-                    .and_then(|p| p.panel_side_end_port.as_ref())
+                    .and_then(|p| p.panel_side_end.as_ref())
                     .cloned();
                 let end_port_b = fiber_b
                     .and_then(|f| f.other_end.as_ref())
                     .and_then(|e| e.used_port.as_ref())
-                    .and_then(|p| p.panel_side_end_port.as_ref())
+                    .and_then(|p| p.panel_side_end.as_ref())
                     .cloned();
 
                 states.insert(

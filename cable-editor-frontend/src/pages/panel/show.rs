@@ -18,7 +18,7 @@ use crate::{
     graphql::authenticated::{
         PortType,
         connections::{
-            FiberOwnEnd, NOT_ENDING, PlannedPort, PortUsageFragment, Schacht, UsedEndPort,
+            FiberOwnEnd, NOT_ENDING, PlannedPort, PortUsageFragment, Schacht, SignalEnd,
         },
         panel_overview::{PlannedChildPanelOverview, PlannedPanelOverview},
     },
@@ -590,13 +590,7 @@ impl ShowPanel {
                     <div class="pf-v6-u-font-size-xs pf-v6-u-text-color-status-warning">{problem}</div>
                 }
                 if let Some(dest) = destination {
-                    <div class="slot-destination-row pf-v6-u-font-size-xs">
-                        <span class="destination-icon">{Icon::ArrowRight}</span>
-                        {" "}
-                        <span class="destination-text">
-                            <PanelLink id={dest.port.panel.id} text={dest.to_string()}/>
-                        </span>
-                    </div>
+                    {view_destination(dest)}
                 }
             </div>
         }
@@ -623,12 +617,37 @@ fn count_modified_ports(ports: &[PlannedPort]) -> usize {
         .count()
 }
 
-/// The port the fiber ends at on its other end, if used there.
-fn cable_end_port(option: Option<&FiberOwnEnd>) -> Option<&UsedEndPort> {
+/// Where the fiber ends: the last port the signal reaches or, running on from it, the cable end
+/// whose fiber is on no port
+fn view_destination(end: &SignalEnd) -> Html {
+    let last_port = end.last_port();
+    let port_link = html!(<PanelLink id={last_port.panel.id} text={last_port.to_string()}/>);
+    html! {
+        <div class="slot-destination-row pf-v6-u-font-size-xs">
+            <span class="destination-icon">{Icon::ArrowRight}</span>
+            {" "}
+            <span class="destination-text">
+                if let Some(open) = &end.open_fiber {
+                    if let Some(schacht) = &end.open_schacht {
+                        <SchachtLink id={schacht.id} text={schacht.name.clone()}/>{", "}
+                    }
+                    <CableLink id={open.cable.id} text={open.cable.name.clone()}/>
+                    {format!(" {}-{} nicht aufgelegt", open.bundle, open.fiber)}
+                    <div class="pf-v6-u-text-color-subtle">{"über "}{port_link}</div>
+                } else {
+                    {port_link}
+                }
+            </span>
+        </div>
+    }
+}
+
+/// Where the fiber ends on its other end, if used there.
+fn cable_end_port(option: Option<&FiberOwnEnd>) -> Option<&SignalEnd> {
     option
         .and_then(|f| f.other_end.as_ref())
         .and_then(|e| e.used_port.as_ref())
-        .and_then(|p| p.panel_side_end_port.as_ref())
+        .and_then(|p| p.panel_side_end.as_ref())
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]

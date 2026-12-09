@@ -97,6 +97,23 @@ impl Cable {
             .unwrap_or_default();
         self.path_from_ducts(ducts)
     }
+    /// The Schacht at the other end of the path from `schacht_id`; none without a path or if it
+    /// doesn't end there
+    pub async fn other_end_of_path(
+        &self,
+        ctx: &Context<'_>,
+        schacht_id: i32,
+    ) -> ApiResult<Option<i32>> {
+        Ok(self.load_path(ctx).await?.and_then(|path| {
+            if path.near_schacht == schacht_id {
+                Some(path.far_schacht_id())
+            } else if path.far_schacht_id() == schacht_id {
+                Some(path.near_schacht)
+            } else {
+                None
+            }
+        }))
+    }
     async fn cable_end(
         &self,
         schacht_id: i32,

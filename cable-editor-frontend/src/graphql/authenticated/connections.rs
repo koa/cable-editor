@@ -1,4 +1,4 @@
-use crate::graphql::authenticated::{CableId, CableSize, PanelId, SchachtRef};
+use crate::graphql::authenticated::{CableId, CableRef, CableSize, PanelId, SchachtRef};
 use crate::graphql::authenticated::{port_label, write_panel_path, write_port_label};
 use crate::{
     error::FrontendError,
@@ -158,21 +158,62 @@ pub struct FiberOtherEnd {
 #[cynic(graphql_type = "PortUsage", variables = "PanelVariables")]
 pub struct CableUsedEndPort {
     #[arguments(planId: $plan_id)]
-    pub panel_side_end_port: Option<UsedEndPort>,
+    pub panel_side_end: Option<SignalEnd>,
+}
+/// Where a fiber ends: at a port or, running on from the last port, at the other end of a cable
+/// whose fiber is on no port there
+#[derive(cynic::QueryFragment, Debug, Clone, PartialEq, Eq, Hash)]
+#[cynic(graphql_type = "SignalEnd")]
+pub struct SignalEnd {
+    pub port: EndPortUsage,
+    pub open_fiber: Option<OpenFiber>,
+    pub open_schacht: Option<SchachtRef>,
 }
 #[derive(cynic::QueryFragment, Debug, Clone, PartialEq, Eq, Hash)]
 #[cynic(graphql_type = "PortUsage")]
-pub struct UsedEndPort {
+pub struct EndPortUsage {
     pub port: EndPort,
 }
+#[derive(cynic::QueryFragment, Debug, Clone, PartialEq, Eq, Hash)]
+#[cynic(graphql_type = "Fiber")]
+pub struct OpenFiber {
+    pub cable: CableRef,
+    pub bundle: i32,
+    pub fiber: i32,
+}
 
-impl Display for UsedEndPort {
+impl SignalEnd {
+    /// The last port the signal reaches
+    pub fn last_port(&self) -> &EndPort {
+        &self.port.port
+    }
+}
+
+impl Display for EndPort {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.port.panel)?;
-        write_port_label(
-            f,
-            &port_label(self.port.label.as_deref(), self.port.order_number),
-        )
+        write!(f, "{}", self.panel)?;
+        write_port_label(f, &port_label(self.label.as_deref(), self.order_number))
+    }
+}
+
+impl Display for SignalEnd {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        match &self.open_fiber {
+            None => write!(f, "{}", self.last_port()),
+            Some(open) => {
+                if let Some(schacht) = &self.open_schacht {
+                    write!(f, "{}, ", schacht.name)?;
+                }
+                write!(
+                    f,
+                    "{} {}-{} nicht aufgelegt (über {})",
+                    open.cable.name,
+                    open.bundle,
+                    open.fiber,
+                    self.last_port()
+                )
+            }
+        }
     }
 }
 #[derive(cynic::QueryFragment, Debug, Clone, PartialEq, Eq, Hash)]
