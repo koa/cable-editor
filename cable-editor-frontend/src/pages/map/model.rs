@@ -870,12 +870,12 @@ mod tests {
     fn a_cable_is_summed_up_with_its_ends() {
         let mut model = model();
         let summary = |model: &Model| model.cable_summary(model.cable(id(21)).expect("the cable"));
-        assert_eq!(summary(&model), format!("1x12, S{} - S{}", id(2), id(4)));
+        assert_eq!(summary(&model), format!("1×12, S{} – S{}", id(2), id(4)));
         if let Some(cable) = model.cable_mut(id(21)) {
             cable.from = None;
             cable.path.clear();
         }
-        assert_eq!(summary(&model), "1x12");
+        assert_eq!(summary(&model), "1×12");
     }
 
     #[test]

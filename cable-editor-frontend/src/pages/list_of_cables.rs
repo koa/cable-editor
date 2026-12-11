@@ -35,7 +35,7 @@ impl TableEntryRenderer<Columns> for CableListEntry {
             Columns::Name => Cell::new(html!(<CableLink id={self.id} text={self.name.clone()}/>)),
             Columns::Fibers => Cell::new(
                 format!(
-                    "{} ({}x{})",
+                    "{} ({}×{})",
                     self.bundle_count * self.fiber_count,
                     self.bundle_count,
                     self.fiber_count

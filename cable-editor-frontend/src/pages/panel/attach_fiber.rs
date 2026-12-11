@@ -453,9 +453,9 @@ impl AttachFiber {
 
         let header = html_nested! {
             <TableHeader<Columns>>
-                <TableColumn<Columns> label="Front-Belegung" index={Columns::Front} />
+                <TableColumn<Columns> label="Front" index={Columns::Front} />
                 <TableColumn<Columns> label="Port" index={Columns::Port} />
-                <TableColumn<Columns> label="Back-Belegung" index={Columns::Back} />
+                <TableColumn<Columns> label="Back" index={Columns::Back} />
             </TableHeader<Columns>>
         };
 

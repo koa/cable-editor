@@ -156,8 +156,9 @@ impl Component for CabinetOverview {
     }
 
     fn view(&self, ctx: &Context<Self>) -> Html {
+        // The view's name in the breadcrumb, like every page's title
         let title = object_title(
-            "Schacht",
+            CabinetView::Overview.title(),
             self.schacht.loaded().map(|schacht| &schacht.name),
         );
         html! {

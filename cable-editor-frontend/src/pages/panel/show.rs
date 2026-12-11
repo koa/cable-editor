@@ -124,7 +124,7 @@ impl Component for ShowPanel {
 
     fn view(&self, ctx: &Context<Self>) -> Html {
         html! {
-            <PageLayout title={object_title("Verbindungsübersicht", self.data.loaded().and_then(|data| data.panel.name.as_deref()))}>{self.view_content(ctx)}</PageLayout>
+            <PageLayout title={object_title(PanelView::Show.title(), self.data.loaded().and_then(|data| data.panel.name.as_deref()))}>{self.view_content(ctx)}</PageLayout>
         }
     }
 }
@@ -326,9 +326,9 @@ impl ShowPanel {
         let header = html_nested! {
             <TableHeader<Columns>>
                 <TableColumn<Columns> label="Port / Faser" index={Columns::Port} width={ColumnWidth::Percent(20)}/>
-                <TableColumn<Columns> label="Front-Belegung" index={Columns::Front} width={ColumnWidth::Percent(35)}/>
+                <TableColumn<Columns> label="Front" index={Columns::Front} width={ColumnWidth::Percent(35)}/>
                 <TableColumn<Columns> label="Status" index={Columns::Flow} width={ColumnWidth::Percent(10)} center=true/>
-                <TableColumn<Columns> label="Back-Belegung" index={Columns::Back} width={ColumnWidth::Percent(35)}/>
+                <TableColumn<Columns> label="Back" index={Columns::Back} width={ColumnWidth::Percent(35)}/>
             </TableHeader<Columns>>
         };
         let row_class = Callback::from(|row: PortRow| {

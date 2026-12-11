@@ -99,11 +99,11 @@ pub struct CableRef {
 }
 
 /// What a list of cables shows behind a cable's name: its fibers and, with a path, the
-/// Schächte it runs between ("4x12, Berghof - Berg-Stich").
+/// Schächte it runs between ("4×12, Berghof – Berg-Stich").
 pub fn cable_summary(bundles: i32, fibers: i32, ends: Option<(&str, &str)>) -> String {
     match ends {
-        Some((a, z)) => format!("{bundles}x{fibers}, {a} - {z}"),
-        None => format!("{bundles}x{fibers}"),
+        Some((a, z)) => format!("{bundles}×{fibers}, {a} – {z}"),
+        None => format!("{bundles}×{fibers}"),
     }
 }
 

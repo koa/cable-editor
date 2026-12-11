@@ -25,8 +25,8 @@ use crate::components::select::Select;
 use crate::graphql::authenticated::connections::{FiberOwnEnd, PortUsageUpdateAction, SignalEnd};
 use itertools::Itertools;
 use patternfly_yew::prelude::{
-    Alert, AlertType, Button, ButtonVariant, Cell, CellContext, FormGroup, Grid, GridItem, Icon,
-    Panel, PanelMain, PanelMainBody, TableColumn, TableEntryRenderer, TableHeader,
+    Alert, AlertType, Button, ButtonVariant, Cell, CellContext, ColumnWidth, FormGroup, Grid,
+    GridItem, Icon, Panel, PanelMain, PanelMainBody, TableColumn, TableEntryRenderer, TableHeader,
 };
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -48,7 +48,7 @@ fn cable_option(cable: &CableEnd) -> (i32, String) {
     (
         cable.cable.id,
         format!(
-            "{} ({}x{}) -> {}",
+            "{} ({}×{}) nach {}",
             cable.cable.name,
             cable.cable.bundle_count,
             cable.cable.fiber_count,
@@ -92,7 +92,7 @@ impl TableEntryRenderer<Columns> for FiberLoopEntry {
                 let (icon, text) = match &self.data.status {
                     FiberStatus::Free => (html!(<IconFiberCut/>), "Frei "),
                     FiberStatus::Looped => (html!(<IconFiberConnected/>), "Verbunden "),
-                    FiberStatus::UsedElsewhere => (Icon::Ban.as_html(), "Benutzt "),
+                    FiberStatus::UsedElsewhere => (Icon::Ban.as_html(), "Anderweitig belegt "),
                 };
                 let marker =
                     (self.data.modified_in_plan && !self.data.reset).then(|| html!(<ChangedMark/>));
@@ -620,11 +620,11 @@ impl LoopPortEditor {
 
         let header = html_nested! {
             <TableHeader<Columns>>
-                <TableColumn<Columns> label="Ende" index={Columns::TerminationA} />
+                <TableColumn<Columns> label="Ende Kabel A" index={Columns::TerminationA} width={ColumnWidth::Percent(30)} />
                 <TableColumn<Columns> label="Faser" index={Columns::Fiber} />
                 <TableColumn<Columns> label="Status" index={Columns::Status} />
                 <TableColumn<Columns> label="Aktion" index={Columns::Actions} />
-                <TableColumn<Columns> label="Ende" index={Columns::TerminationB} />
+                <TableColumn<Columns> label="Ende Kabel B" index={Columns::TerminationB} width={ColumnWidth::Percent(30)} />
             </TableHeader<Columns>>
         };
 
@@ -721,10 +721,10 @@ impl LoopPortEditor {
     }
 }
 
-/// "<far Schacht>(<cable>)", just the cable if it doesn't end here
+/// "<cable> nach <far Schacht>", just the cable if it doesn't end here
 fn end_text(cable: &CableEnd) -> String {
     match &cable.path {
-        Some(path) => format!("{}({})", path.far_schacht.name, cable.cable.name),
+        Some(path) => format!("{} nach {}", cable.cable.name, path.far_schacht.name),
         None => cable.cable.name.clone(),
     }
 }
@@ -732,7 +732,7 @@ fn end_text(cable: &CableEnd) -> String {
 /// The selected pair of cables whose fibers are looped.
 fn render_active_pair(a: &CableEnd, b: &CableEnd) -> Html {
     let connection_description = format!(
-        "{}->{} ({}x{}).",
+        "{} ↔ {}, {}×{}",
         end_text(a),
         end_text(b),
         a.cable.bundle_count,

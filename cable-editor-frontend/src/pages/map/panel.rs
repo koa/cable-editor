@@ -1033,7 +1033,7 @@ impl Map {
         };
         let facts = html! {
             <DescriptionList compact=true mode={WithBreakpoints::from(DescriptionListMode::Horizontal)}>
-                <DescriptionGroup term="Fasern">{format!("{} × {}", cable.bundles, cable.fibers)}</DescriptionGroup>
+                <DescriptionGroup term="Fasern">{format!("{}×{}", cable.bundles, cable.fibers)}</DescriptionGroup>
                 <DescriptionGroup term="Länge">{format!("{length:.0} m")}</DescriptionGroup>
                 <DescriptionGroup term="Weg">{path}</DescriptionGroup>
             </DescriptionList>

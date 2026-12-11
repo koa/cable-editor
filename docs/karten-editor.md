@@ -106,7 +106,7 @@ von unten: eingeklappt nur Name, Typ und die Knöpfe, hochgezogen das ganze Form
 - **Auswählen:** Klick auf die Linie (die breite unsichtbare Linie wie heute). Das Panel zeigt
   das Formular von `DuctView::Properties` (Schacht A/Z, Beschreibung, Eigentümer,
   Leitungskataster, Lagebestimmung, Breite), dazu Länge und die Kabel darin (antippen wählt das
-  Kabel), jedes mit Bündeln, Fasern und den Schächten an seinen Enden: „k1.2 (4x12, Berghof -
+  Kabel), jedes mit Bündeln, Fasern und den Schächten an seinen Enden: „k1.2 (4×12, Berghof –
   Berg-Stich)“, ebenso auf der Seite der Trasse. Die heutige Karte über der Karte (Card bei Klick) entfällt.
 - **Verlauf bearbeiten:** die ausgewählte Trasse zeigt ihre Knickpunkte als Griffe:
   - Griff ziehen verschiebt den Punkt,

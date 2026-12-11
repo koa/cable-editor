@@ -51,6 +51,11 @@ und was das Backend liefert, steht in `fehlermeldungen.md`, der Aufbau des Bread
     (`use_printer_supported`, `check_printer_supported`), ebenso die Statusleiste. Ob ein
     Drucker am Gerät eingerichtet ist, kann ein Browser nicht erkennen; „Seite drucken“ bleibt
     darum immer sichtbar, denn der Druckdialog bietet auch PDF an.
+- **Gleiche Dinge, gleiche Wörter:** die Seiten eines Ports heissen „Front“ und „Back“ (Spalten,
+  Texte), ein Port mit Faser ist „belegt“ (eine Faser, die schon anderswo liegt, „anderweitig
+  belegt“), Bündel und Fasern eines Kabels stehen als „4×12“ (in der Kabelliste mit der Summe
+  davor, „48 (4×12)“). Der Titel einer Seite ist der Name ihrer Ansicht im Breadcrumb und das
+  Objekt („Übersicht – SCH 101“, „Ports bearbeiten – Kassette 1“).
 - Ein Plan heisst in der Oberfläche überall „Planung“ („Planung: Ist-Zustand“, „Planung
   bearbeiten“, „Neue Planung“); der Ist-Zustand ist die Planung 0. Im Code bleibt es `plan`.
 

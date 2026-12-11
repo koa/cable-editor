@@ -387,8 +387,8 @@ impl EditPlan {
             <TableHeader<Columns>>
                 <TableColumn<Columns> label="Schacht: Panel" index={Columns::Location} />
                 <TableColumn<Columns> label="Port" index={Columns::Port} />
-                <TableColumn<Columns> label="Vorne" index={Columns::Front} />
-                <TableColumn<Columns> label="Hinten" index={Columns::Back} />
+                <TableColumn<Columns> label="Front" index={Columns::Front} />
+                <TableColumn<Columns> label="Back" index={Columns::Back} />
             </TableHeader<Columns>>
         };
 
@@ -407,7 +407,7 @@ impl EditPlan {
                                 <div><strong>{kind}</strong></div>
                             </FormGroup>
 
-                            <FormGroup label="Planungs-Name">
+                            <FormGroup label="Name">
                                 <InputGroup>
                                     <InputGroupItem fill=true>
                                         <TextInput

@@ -113,7 +113,7 @@ impl Component for ShowDuct {
 
     fn view(&self, ctx: &Context<Self>) -> Html {
         let loaded = self.duct.loaded();
-        let title = object_title("Trasse", loaded.map(DuctDetails::title));
+        let title = object_title("Übersicht", loaded.map(DuctDetails::title));
         let content = self.duct.view(|duct| {
             html! {
                 <>
