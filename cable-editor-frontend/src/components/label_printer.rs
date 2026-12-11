@@ -2,7 +2,6 @@ use crate::components::dialog::FormDialog;
 use crate::{
     components::icon_button::IconButton,
     error::{BrowserPart, FrontendError},
-    icons::{IconLink, IconUnlink},
 };
 use brady_web_sdk::{Brady, BradySdk, PrinterStatus, image_from_canvas, use_brady};
 use futures::{
@@ -108,13 +107,13 @@ pub fn PrinterStatusBar() -> Html {
         .join(" | ");
         (
             "Etikettendrucker trennen",
-            html!(<IconUnlink/>),
+            Icon::PowerOff.as_html(),
             description,
         )
     } else {
         (
             "Etikettendrucker verbinden",
-            html!(<IconLink/>),
+            Icon::Print.as_html(),
             "Kein Etikettendrucker verbunden".to_string(),
         )
     };

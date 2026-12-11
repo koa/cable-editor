@@ -222,13 +222,6 @@ $fibers: (
       gap: var(--pf-t--global--spacer--xs);
     }
 
-    .modified-dot {
-      width: 8px;
-      height: 8px;
-      background: var(--pf-t--global--icon--color--status--warning--default);
-      border-radius: 50%;
-    }
-
     .flow-badge {
       display: inline-flex;
       align-items: center;
@@ -238,10 +231,11 @@ $fibers: (
       border-radius: 50%;
       font-size: 0.85rem;
 
-      // The colours of PF labels
+      // Through the port: filled, half: outlined, nothing: just the dash; a loop in the purple
+      // of the Loop label. Orange stays for changes, green for splices (section 7).
       &.connected-flow {
-        background: var(--pf-t--global--color--nonstatus--green--default);
-        color: var(--pf-t--global--icon--color--nonstatus--on-green--default);
+        background: var(--pf-t--global--color--nonstatus--gray--default);
+        color: var(--pf-t--global--icon--color--nonstatus--on-gray--default);
       }
 
       &.loop-flow {
@@ -250,13 +244,12 @@ $fibers: (
       }
 
       &.partial-flow {
-        background: var(--pf-t--global--color--nonstatus--orange--default);
-        color: var(--pf-t--global--icon--color--nonstatus--on-orange--default);
+        border: var(--pf-t--global--border--width--regular) solid var(--pf-t--global--border--color--default);
+        color: var(--pf-t--global--icon--color--regular);
       }
 
       &.empty-flow {
-        background: var(--pf-t--global--color--nonstatus--gray--default);
-        color: var(--pf-t--global--icon--color--nonstatus--on-gray--default);
+        color: var(--pf-t--global--text--color--subtle);
       }
     }
   }
@@ -807,8 +800,9 @@ $fibers: (
   fill: none;
 }
 
+// The duct a page is about, in the brand colour of a selection (pages/duct/show.rs)
 .map-view__duct--selected {
-  stroke: var(--pf-t--global--color--status--warning--default);
+  stroke: var(--pf-t--global--color--brand--default);
   stroke-width: 8;
   stroke-opacity: 1;
 }
@@ -1213,6 +1207,16 @@ $fibers: (
 
 .lkmap .pf-v6-c-label__text {
   white-space: normal;
+}
+
+// The one mark of a change (components/changed.rs): in the plan shown, or not saved yet
+.changed-mark {
+  display: inline-block;
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--pf-t--global--icon--color--status--warning--default);
 }
 
 // An editor's content while it is saved (components/save_actions.rs `Saving`): kept, not changeable

@@ -1,3 +1,4 @@
+use crate::components::changed::ChangedMark;
 use crate::components::load::Load;
 use crate::components::page_layout::{PageLayout, object_title};
 use crate::components::print_page::PrintPageButton;
@@ -210,7 +211,7 @@ impl ShowPanel {
 
                 <Card class="pf-v6-u-mb-lg panel-overview__summary">
                     <CardHeader actions={(modified_ports > 0).then(|| header_actions(html! {
-                        <Label color={Color::Orange} icon={Icon::InProgress} label={format!("{modified_ports} Ports geändert")}/>
+                        <Label color={Color::Orange} label={format!("{modified_ports} Ports geändert")}/>
                     }))}>
                         <CardTitle>
                             {"Standort: Schacht "}
@@ -416,7 +417,7 @@ impl ShowPanel {
                     <div class="panel-overview__line">
                         <FiberNumber bundle={fiber_info.bundle} fiber={fiber_info.fiber}/>
                         if is_modified {
-                            <span class="modified-dot" title="In dieser Planung geändert" />
+                            <ChangedMark/>
                         }
                     </div>
                     <div class="pf-v6-u-mt-xs pf-v6-u-display-flex pf-v6-u-align-items-center">
@@ -434,7 +435,7 @@ impl ShowPanel {
                         <Badge read=true>{format!("#{}", port.order_number)}</Badge>
                         <strong>{port_label}</strong>
                         if is_modified {
-                            <span class="modified-dot" title="In dieser Planung geändert" />
+                            <ChangedMark/>
                         }
                     </div>
                     <div class="pf-v6-u-mt-xs">
@@ -509,9 +510,7 @@ impl ShowPanel {
                         </span>
                     }
                     if usage.modified_in_plan {
-                        <span class="no-print" title="In dieser Planung geändert">
-                            {Icon::InProgress}
-                        </span>
+                        <ChangedMark/>
                     }
                 </div>
                 <div class="pf-v6-u-my-xs">

@@ -1,3 +1,4 @@
+pub mod changed;
 pub mod details;
 pub mod dialog;
 pub mod fiber;

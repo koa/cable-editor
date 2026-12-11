@@ -191,6 +191,23 @@ und was das Backend liefert, steht in `fehlermeldungen.md`, der Aufbau des Bread
 - **Nur Klassen, die es gibt:** eine Klasse von PatternFly 5 (`pf-v6-u-color-200`, `pf-m-cyan`)
   hat in PatternFly 6 keine Wirkung. Gedämpfter Text ist `pf-v6-u-text-color-subtle`.
 
+## 7. Farben und Zeichen
+
+Eine Farbe und ein Zeichen bedeuten auf jeder Seite dasselbe:
+
+- **Orange (Warnfarbe): geändert.** In der gezeigten Planung geändert (`components/changed.rs`
+  `ChangedMark`, ein Punkt; die Tönung geänderter Zeilen; das Label „x Ports geändert“), auf der
+  Karte noch nicht gespeichert. Sonst nichts, auch kein Status.
+- **Blau (Markenfarbe): ausgewählt** bzw. das Objekt, um das es auf der Seite geht (die Trasse auf
+  ihrer Seite).
+- **Rot: Fehler und Löschen.**
+- **Port-Typen:** Spleiss grün, Stecker türkis, Loop lila. Der Status eines Ports in der
+  Panel-Übersicht ist neutral: gefüllt durchverbunden, umrandet einseitig belegt, ein Strich frei;
+  ein Loop lila wie sein Label.
+- **Zeichen:** 🔗 Faser auflegen oder Loop verbinden, 🔗 durchgestrichen Faser lösen oder Loop
+  auftrennen, × nur schliessen oder abbrechen, ⊘ nicht möglich (mit dem Grund daneben),
+  ⚠ nur Warnungen, der Drucker für den Etikettendrucker.
+
 ## Prüfung
 
 Die Einhaltung wird nur lokal geprüft, nicht in der CI. Vor jedem Review einer Änderung am

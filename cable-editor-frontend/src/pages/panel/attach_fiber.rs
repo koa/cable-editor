@@ -1,3 +1,4 @@
+use crate::components::changed::ChangedMark;
 use crate::components::icon_button::IconButton;
 use crate::components::load::Load;
 use crate::components::menu::popup::{MenuActionItem, MenuGroup, PopupMenu};
@@ -21,7 +22,7 @@ use crate::{
         },
         port_label,
     },
-    icons::IconLink,
+    icons::{IconLink, IconUnlink},
     util::{toast_error, toast_success},
 };
 use cable_editor_common::ObjectKind;
@@ -510,11 +511,7 @@ impl AttachFiber {
             None
         };
 
-        let status_icon = if is_modified {
-            Some(Icon::InProgress)
-        } else {
-            None
-        };
+        let status_icon = is_modified.then(|| html!(<ChangedMark/>));
 
         let port_display = if is_loop {
             if let Some(fiber_info) = loop_fiber {
@@ -575,7 +572,7 @@ impl AttachFiber {
                 let port_id = port.id;
                 let unlink_btn = if !is_loop {
                     Some(
-                        html!(<IconButton icon={Icon::Times} name="Faser lösen" onclick={ctx.link().callback(move |_| Msg::ClearSlot(port_id, side))} />),
+                        html!(<IconButton icon={html!(<IconUnlink/>)} name="Faser lösen" onclick={ctx.link().callback(move |_| Msg::ClearSlot(port_id, side))} />),
                     )
                 } else {
                     None

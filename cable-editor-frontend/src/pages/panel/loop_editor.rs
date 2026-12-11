@@ -1,4 +1,4 @@
-use crate::components::icon_button::IconButton;
+use crate::components::changed::ChangedMark;
 use crate::components::load::Load;
 use crate::components::page_layout::{PageLayout, object_title};
 use crate::components::save_actions::{SaveActions, Saving};
@@ -92,13 +92,10 @@ impl TableEntryRenderer<Columns> for FiberLoopEntry {
                 let (icon, text) = match &self.data.status {
                     FiberStatus::Free => (html!(<IconFiberCut/>), "Frei "),
                     FiberStatus::Looped => (html!(<IconFiberConnected/>), "Verbunden "),
-                    FiberStatus::UsedElsewhere => (Icon::ExclamationTriangle.as_html(), "Benutzt "),
+                    FiberStatus::UsedElsewhere => (Icon::Ban.as_html(), "Benutzt "),
                 };
-                let marker = if self.data.modified_in_plan && !self.data.reset {
-                    Some(Icon::InProgress)
-                } else {
-                    None
-                };
+                let marker =
+                    (self.data.modified_in_plan && !self.data.reset).then(|| html!(<ChangedMark/>));
                 let node = html! {
                     <>
                         {icon} <span class="pf-v6-u-ml-sm">{text}</span> {marker}
@@ -150,12 +147,8 @@ impl TableEntryRenderer<Columns> for FiberLoopEntry {
                             </>
                         ))
                     }
-                    FiberStatus::UsedElsewhere => {
-                        // A fiber used elsewhere can't be looped
-                        Cell::new(
-                            html!(<IconButton icon={Icon::Ban} name="Faser anderweitig belegt" disabled=true onclick={Callback::noop()} />),
-                        )
-                    }
+                    // A fiber used elsewhere can't be looped: no action, the status says why
+                    FiberStatus::UsedElsewhere => Cell::new(html!(<>{reset_button}</>)),
                 }
             }
             Columns::TerminationA | Columns::TerminationB => {
