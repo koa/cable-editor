@@ -2,9 +2,8 @@ use crate::components::load::Load;
 use crate::components::menu::list_cabinet::{ListCabinet, view_entries};
 use crate::components::menu::{BreadcrumbItem, MenuDropdown, MenuEntry, MenuEntryGroup, view_load};
 use crate::error::FrontendError;
-use crate::graphql::authenticated::list_plans::BASELINE_PLAN_ID;
 use crate::graphql::authenticated::panel_navigation::{ChildPanelNav, PanelHierarchy};
-use crate::pages::router::{AppRoute, PanelView, PlanView};
+use crate::pages::router::{AppRoute, PanelView, PlanView, PortKinds};
 use crate::util::request;
 use std::borrow::Cow;
 use yew::{Component, Context, Html, Properties, html};
@@ -93,11 +92,17 @@ impl Component for ListPanel {
             let levels = panel
                 .parent_chain
                 .iter()
-                .map(|p| (p.id, &p.name, p.parent_order, &p.siblings))
-                .chain([(panel.id, &panel.name, panel.parent_order, &panel.siblings)]);
+                .map(|p| (p.id, &p.name, p.parent_order, &p.siblings, p.kinds()))
+                .chain([(
+                    panel.id,
+                    &panel.name,
+                    panel.parent_order,
+                    &panel.siblings,
+                    panel.kinds(),
+                )]);
             let mut views = view_entries(plan_id, panel.schacht.id, None);
             let mut group_title = "Panels";
-            for (id, name, parent_order, siblings) in levels {
+            for (id, name, parent_order, siblings, kinds) in levels {
                 elements.push(step(panel_menu(
                     plan_id,
                     panel_name(id, name),
@@ -106,7 +111,7 @@ impl Component for ListPanel {
                     &with_self(siblings, id, name, parent_order),
                     Some(id),
                 )));
-                views = panel_view_entries(plan_id, id, None);
+                views = panel_view_entries(plan_id, id, kinds, None);
                 group_title = "Unterpanels";
             }
 
@@ -114,7 +119,7 @@ impl Component for ListPanel {
             elements.push(step(panel_menu(
                 plan_id,
                 current_view.title().into(),
-                panel_view_entries(plan_id, panel.id, Some(current_view)),
+                panel_view_entries(plan_id, panel.id, panel.kinds(), Some(current_view)),
                 group_title,
                 &panel.children,
                 None,
@@ -171,23 +176,23 @@ fn panel_name(id: i32, name: &Option<String>) -> Cow<'static, str> {
     }
 }
 
-/// The views of a panel in its menu, `current` selected; planned changes only exist off the
-/// baseline.
+/// The views of a panel in its menu, `current` selected: those that can do anything for its ports
+/// (`PanelView::offered`), the current one in any case
 fn panel_view_entries(
     plan_id: i32,
     panel_id: i32,
+    kinds: PortKinds,
     current: Option<&PanelView>,
 ) -> Box<[MenuEntry]> {
-    let planned = plan_id != BASELINE_PLAN_ID;
     [
-        (PanelView::Show, true),
-        (PanelView::Edit, true),
-        (PanelView::Attach, planned),
-        (PanelView::Loop, planned),
+        PanelView::Show,
+        PanelView::Edit,
+        PanelView::Attach,
+        PanelView::Loop,
     ]
     .into_iter()
-    .filter(|(_, available)| *available)
-    .map(|(view, _)| MenuEntry {
+    .filter(|view| view.offered(plan_id, kinds) || current == Some(view))
+    .map(|view| MenuEntry {
         selected: current == Some(&view),
         text: view.title().into(),
         target: AppRoute::Plan {

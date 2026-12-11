@@ -1,6 +1,5 @@
 use crate::components::load::Load;
 use crate::components::save_actions::{SaveActions, Saving};
-use crate::graphql::authenticated::list_plans::BASELINE_PLAN_ID;
 use crate::util::request;
 use crate::{
     components::page_layout::{PageLayout, object_title},
@@ -11,7 +10,7 @@ use crate::{
         IdOrNew,
         cabinet_details::{PanelTreeEntry, SchachtPanelTree},
     },
-    pages::router::{CabinetView, PanelView, PlanView},
+    pages::router::{CabinetView, PanelView, PlanView, PortKinds},
     util::{get_credentials, replace_view, toast_error, toast_success},
 };
 
@@ -45,8 +44,7 @@ pub struct EditCabinetPanels {
 pub struct PanelEntry {
     pub id: IdOrNew,
     pub name: Option<Box<str>>,
-    pub has_loop: bool,
-    pub port_count: usize,
+    pub kinds: PortKinds,
     pub netbox_device_id: Option<i32>,
 }
 
@@ -162,17 +160,16 @@ impl TreeTableColumn<IdOrNew, PanelEntry, PanelEditAction> for Columns {
                 if !*modified && let IdOrNew::Id(id) = &context.key {
                     let id = *id;
                     let panel = |view| PlanView::Panel { id, view };
-                    buttons.push(
-                        html!(<PlanButton to={panel(PanelView::Edit)} label={format!("{} Ports bearbeiten", context.row.port_count)}/>),
-                    );
-                    buttons
-                        .push(html!(<PlanButton to={panel(PanelView::Show)} label="Übersicht"/>));
-                    if *plan_id != BASELINE_PLAN_ID {
-                        if context.row.has_loop {
-                            buttons.push(html!(<PlanButton to={panel(PanelView::Loop)} label="Loops verbinden"/>));
-                        }
-                        if context.row.port_count > 0 {
-                            buttons.push(html!(<PlanButton to={panel(PanelView::Attach)} label="Fasern auflegen"/>));
+                    // The panel's views that can do anything for its ports
+                    for view in [
+                        PanelView::Edit,
+                        PanelView::Show,
+                        PanelView::Loop,
+                        PanelView::Attach,
+                    ] {
+                        if view.offered(*plan_id, context.row.kinds) {
+                            buttons
+                                .push(html!(<PlanButton to={panel(view)} label={view.title()}/>));
                         }
                     }
                 }
@@ -245,8 +242,7 @@ impl Component for EditCabinetPanels {
                     id,
                     name,
                     children,
-                    has_loop,
-                    port_count,
+                    kinds,
                     netbox_device_id,
                 } in panel_entries.iter().cloned()
                 {
@@ -256,8 +252,7 @@ impl Component for EditCabinetPanels {
                         PanelEntry {
                             id: id.into(),
                             name,
-                            has_loop,
-                            port_count,
+                            kinds,
                             netbox_device_id,
                         },
                     );
@@ -286,8 +281,7 @@ impl Component for EditCabinetPanels {
                         PanelEntry {
                             id: new_id,
                             name: None,
-                            has_loop: false,
-                            port_count: 0,
+                            kinds: PortKinds::default(),
                             netbox_device_id: None,
                         },
                     )))
@@ -593,8 +587,7 @@ fn append_children(
         id,
         name,
         children,
-        has_loop,
-        port_count,
+        kinds,
         netbox_device_id,
     } in children
     {
@@ -604,8 +597,7 @@ fn append_children(
             PanelEntry {
                 id: id.into(),
                 name,
-                has_loop,
-                port_count,
+                kinds,
                 netbox_device_id,
             },
         );

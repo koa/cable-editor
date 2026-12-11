@@ -4,6 +4,7 @@ use crate::components::page_layout::{PageLayout, object_title};
 use crate::components::save_actions::{SaveActions, Saving};
 use crate::components::unsaved::Unsaved;
 use crate::graphql::authenticated::{CableId, CableSize};
+use crate::pages::{panel::not_offered, router::PanelView};
 use crate::util::request;
 use crate::{
     components::{fiber::FiberNumber, table::ListTable},
@@ -492,7 +493,20 @@ impl LoopPortEditor {
         if self.current_situation.loaded().is_none() {
             self.unsaved.set(false);
         }
-        self.current_situation.view(|_| self.view_form(ctx))
+        let props = ctx.props();
+        self.current_situation.view(|situation| {
+            if PanelView::Loop.offered(props.plan_id, situation.kinds()) {
+                self.view_form(ctx)
+            } else {
+                self.unsaved.set(false);
+                not_offered(
+                    PanelView::Loop,
+                    props.plan_id,
+                    props.panel_id,
+                    situation.kinds(),
+                )
+            }
+        })
     }
 
     fn view_form(&self, ctx: &Context<Self>) -> Html {

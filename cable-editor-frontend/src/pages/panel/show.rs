@@ -24,7 +24,7 @@ use crate::{
         panel_overview::{PlannedChildPanelOverview, PlannedPanelOverview},
     },
     icons::IconLink,
-    pages::router::{PanelView, PlanView},
+    pages::router::{PanelView, PlanView, PortKinds},
 };
 use cable_editor_common::ObjectKind;
 use patternfly_yew::prelude::{
@@ -250,7 +250,12 @@ impl ShowPanel {
                 if has_root_ports {
                     <Card id="panel-root" class="pf-v6-u-mb-xl panel-overview__section">
                         <CardHeader actions={Some(header_actions(html! {
-                            <Label color={Color::Grey} label={format!("{} Ports", root_planned.ports.len())}/>
+                            <>
+                                <Label color={Color::Grey} label={format!("{} Ports", root_planned.ports.len())}/>
+                                if can_plan {
+                                    {planning_buttons(self.plan_id, root_panel.id, &root_planned.ports)}
+                                }
+                            </>
                         }))}>
                             <CardTitle>
                                 <Title level={Level::H2} size={patternfly_yew::prelude::Size::Large}>
@@ -265,14 +270,6 @@ impl ShowPanel {
 
                 { for child_panels_with_ports.iter().map(|child| {
                     let child_id = child.panel.id;
-                    let has_direct_ports = child
-                        .ports
-                        .iter()
-                        .any(|p| p.port_type == PortType::Splice || p.port_type == PortType::Connector);
-                    let has_direct_loops = child
-                        .ports
-                        .iter()
-                        .any(|p| p.port_type == PortType::Loop);
                     let actions = html! {
                         <>
                             <Label color={Color::Teal} label={format!("{} Ports", child.ports.len())}/>
@@ -282,18 +279,7 @@ impl ShowPanel {
                                 parents={child.panel.parent_chain.iter().filter_map(|p| p.name.clone()).collect::<Vec<_>>()}
                             />
                             if can_plan {
-                                if has_direct_ports {
-                                    <PlanButton
-                                        to={PlanView::Panel { id: child_id, view: PanelView::Attach }}
-                                        label="Fasern auflegen" icon={html!(<IconLink/>)} class="no-print"
-                                    />
-                                }
-                                if has_direct_loops {
-                                    <PlanButton
-                                        to={PlanView::Panel { id: child_id, view: PanelView::Loop }}
-                                        label="Loops verbinden" icon={html!({Icon::Redo})} class="no-print"
-                                    />
-                                }
+                                {planning_buttons(self.plan_id, child_id, &child.ports)}
                             }
                         </>
                     };
@@ -602,6 +588,33 @@ fn jump_link_label(name: &str, ports: usize) -> Html {
         <>
             {name.to_string()}
             <span class="pf-v6-u-ml-sm pf-v6-u-text-color-subtle">{format!("({ports} Ports)")}</span>
+        </>
+    }
+}
+
+/// The editors of a plan's changes that can do anything for the panel's ports
+fn planning_buttons(plan_id: i32, panel_id: i32, ports: &[PlannedPort]) -> Html {
+    let kinds = PortKinds {
+        ports: ports.len() as i32,
+        loops: ports
+            .iter()
+            .filter(|p| p.port_type == PortType::Loop)
+            .count() as i32,
+    };
+    let button = |view: PanelView, icon: Html| {
+        view.offered(plan_id, kinds).then(|| {
+            html! {
+                <PlanButton
+                    to={PlanView::Panel { id: panel_id, view }}
+                    label={view.title()} {icon} class="no-print"
+                />
+            }
+        })
+    };
+    html! {
+        <>
+            {button(PanelView::Attach, html!(<IconLink/>))}
+            {button(PanelView::Loop, html!({Icon::Redo}))}
         </>
     }
 }

@@ -1,3 +1,4 @@
+use crate::pages::router::PortKinds;
 use crate::{
     error::FrontendError,
     graphql::{authenticated::schema, mutate, query},
@@ -62,14 +63,12 @@ pub struct PanelTreeEntry {
     pub id: i32,
     pub name: Option<Box<str>>,
     pub children: Box<[PanelTreeEntry]>,
-    pub has_loop: bool,
-    pub port_count: usize,
+    pub kinds: PortKinds,
     pub netbox_device_id: Option<i32>,
 }
 struct PanelEntryData {
     name: Option<Box<str>>,
-    has_loop: bool,
-    port_count: usize,
+    kinds: PortKinds,
     netbox_device_id: Option<i32>,
 }
 
@@ -104,8 +103,10 @@ impl SchachtPanelTree {
                     child.id,
                     PanelEntryData {
                         name: child.name.map(|v| v.into_boxed_str()),
-                        has_loop: child.count_loop_ports > 0,
-                        port_count: child.count_ports as usize,
+                        kinds: PortKinds {
+                            ports: child.count_ports,
+                            loops: child.count_loop_ports,
+                        },
                         netbox_device_id: child.netbox_device_id,
                     },
                 );
@@ -114,8 +115,10 @@ impl SchachtPanelTree {
                 root_entry.id,
                 PanelEntryData {
                     name: root_entry.name.map(|v| v.into_boxed_str()),
-                    has_loop: root_entry.count_loop_ports > 0,
-                    port_count: root_entry.count_ports as usize,
+                    kinds: PortKinds {
+                        ports: root_entry.count_ports,
+                        loops: root_entry.count_loop_ports,
+                    },
                     netbox_device_id: root_entry.netbox_device_id,
                 },
             );
@@ -156,8 +159,7 @@ fn collect_children(
             id: entry_id,
             name: entry_data.name,
             children: child_results.into_boxed_slice(),
-            has_loop: entry_data.has_loop,
-            port_count: entry_data.port_count,
+            kinds: entry_data.kinds,
             netbox_device_id: entry_data.netbox_device_id,
         }
     } else {
@@ -165,8 +167,7 @@ fn collect_children(
             id: entry_id,
             name: None,
             children: child_results.into_boxed_slice(),
-            has_loop: false,
-            port_count: 0,
+            kinds: PortKinds::default(),
             netbox_device_id: None,
         }
     }

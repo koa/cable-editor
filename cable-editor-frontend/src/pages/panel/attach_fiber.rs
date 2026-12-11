@@ -5,6 +5,7 @@ use crate::components::page_layout::{PageLayout, object_title};
 use crate::components::save_actions::{SaveActions, Saving};
 use crate::components::select::Select;
 use crate::components::unsaved::Unsaved;
+use crate::pages::{panel::not_offered, router::PanelView};
 use crate::util::request;
 use crate::{
     components::{
@@ -331,7 +332,19 @@ impl Component for AttachFiber {
 
 impl AttachFiber {
     fn view_content(&self, ctx: &Context<Self>) -> Html {
-        self.current_situation.view(|_| self.view_form(ctx))
+        let props = ctx.props();
+        self.current_situation.view(|situation| {
+            if PanelView::Attach.offered(props.plan_id, situation.kinds()) {
+                self.view_form(ctx)
+            } else {
+                not_offered(
+                    PanelView::Attach,
+                    props.plan_id,
+                    props.panel_id,
+                    situation.kinds(),
+                )
+            }
+        })
     }
 
     fn view_form(&self, ctx: &Context<Self>) -> Html {

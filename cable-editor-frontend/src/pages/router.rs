@@ -132,7 +132,7 @@ pub enum CabinetView {
         open: Box<[i32]>,
     },
 }
-#[derive(Debug, Clone, PartialEq, Eq, Target)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Target)]
 pub enum PanelView {
     Edit,
     Loop,
@@ -140,7 +140,24 @@ pub enum PanelView {
     Show,
 }
 
+/// How many ports a panel has and how many of them are loops, for the views offered for it
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct PortKinds {
+    pub ports: i32,
+    pub loops: i32,
+}
+
 impl PanelView {
+    /// Whether the view can do anything for a panel with these ports: fibers are attached to
+    /// splices and connectors, loops connected on loop ports, both only in a plan
+    pub fn offered(&self, plan_id: i32, kinds: PortKinds) -> bool {
+        match self {
+            PanelView::Show | PanelView::Edit => true,
+            PanelView::Attach => plan_id != BASELINE_PLAN_ID && kinds.ports > kinds.loops,
+            PanelView::Loop => plan_id != BASELINE_PLAN_ID && kinds.loops > 0,
+        }
+    }
+
     pub fn title(&self) -> &'static str {
         match self {
             PanelView::Show => "Übersicht",
@@ -326,7 +343,7 @@ impl PlanView {
                 );
             }
             PlanView::Panel { id, view } => {
-                items.push(html!(<ListPanel {plan_id} panel_id={*id} view={view.clone()}/>));
+                items.push(html!(<ListPanel {plan_id} panel_id={*id} view={*view}/>));
             }
             PlanView::NewCabinetType { .. } => {
                 items.push(html!(<BreadcrumbItem>{"Neuer Schachttyp"}</BreadcrumbItem>))

@@ -1,5 +1,6 @@
 use crate::graphql::authenticated::{CableId, CableRef, CableSize, PanelId, SchachtRef};
 use crate::graphql::authenticated::{port_label, write_panel_path, write_port_label};
+use crate::pages::router::PortKinds;
 use crate::{
     error::FrontendError,
     graphql::{
@@ -39,6 +40,18 @@ pub struct PlannedPanel {
     pub ports: Vec<PlannedPort>,
 }
 impl PlannedPanel {
+    /// Its ports and loop ports, for the views offered for it
+    pub fn kinds(&self) -> PortKinds {
+        PortKinds {
+            ports: self.ports.len() as i32,
+            loops: self
+                .ports
+                .iter()
+                .filter(|port| port.port_type == PortType::Loop)
+                .count() as i32,
+        }
+    }
+
     pub async fn fetch_situation(
         credentials: Option<&OAuth2Context>,
         plan_id: i32,

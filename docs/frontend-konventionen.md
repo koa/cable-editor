@@ -168,6 +168,13 @@ und was das Backend liefert, steht in `fehlermeldungen.md`, der Aufbau des Bread
 - **Aktionen einer Zeile:** in der letzten Spalte ohne Überschrift. Handgriffe eines Editors
   (verschieben, entfernen) sind Symbolknöpfe nebeneinander, Aktionen mit Text ab zwei ein Menü
   (`PopupMenu`), eine einzelne ein Knopf.
+- **Nur Aktionen, die etwas bewirken:** ein Knopf oder Menüeintrag erscheint nur, wo er für das
+  Objekt etwas tun kann, nicht gesperrt oder ins Leere führend. Für die Ansichten eines Panels
+  entscheidet das `PanelView::offered` (Fasern auflegen nur bei Spleiss- oder Stecker-Ports,
+  Loops verbinden nur bei Loop-Ports, beides nur in einer Planung), im Breadcrumb-Menü, im
+  Panel-Editor und in der Panel-Übersicht gleich. Wer einen solchen Editor trotzdem öffnet (alter
+  Link), sieht den Grund und die Ansichten, die etwas tun können (`pages/panel/mod.rs`
+  `not_offered`), kein leeres Formular.
 - **Komponenten statt Klassen:** wo patternfly-yew eine Komponente hat (`Panel`, `Label`, `List`,
   `ToggleGroup`, `Divider`, `Card`, `Alert`, `Title`), wird sie verwendet, nicht die Klassen von
   PatternFly auf HTML-Elementen. Ausnahmen, weil patternfly-yew es nicht kann: Links mit dem
