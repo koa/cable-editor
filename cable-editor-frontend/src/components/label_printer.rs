@@ -113,7 +113,7 @@ pub fn PrinterStatusBar() -> Html {
     } else {
         (
             "Etikettendrucker verbinden",
-            Icon::Print.as_html(),
+            Icon::Tag.as_html(),
             "Kein Etikettendrucker verbunden".to_string(),
         )
     };

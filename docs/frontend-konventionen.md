@@ -206,7 +206,7 @@ Eine Farbe und ein Zeichen bedeuten auf jeder Seite dasselbe:
   ein Loop lila wie sein Label.
 - **Zeichen:** 🔗 Faser auflegen oder Loop verbinden, 🔗 durchgestrichen Faser lösen oder Loop
   auftrennen, × nur schliessen oder abbrechen, ⊘ nicht möglich (mit dem Grund daneben),
-  ⚠ nur Warnungen, der Drucker für den Etikettendrucker.
+  ⚠ nur Warnungen, der Drucker nur für „Seite drucken“, ein Etikett für den Etikettendrucker.
 
 ## Prüfung
 
