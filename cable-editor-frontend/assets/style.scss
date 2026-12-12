@@ -524,6 +524,24 @@ $fibers: (
   }
 }
 
+// On phones the plan and the last two levels, „…“ for the ones between (components/menu
+// `Breadcrumb`), only where there are such levels
+.breadcrumb__more {
+  display: none;
+}
+
+@media #{$phone} {
+  .breadcrumb:not(.breadcrumb--expanded) {
+    .breadcrumb__more:has(~ li ~ li ~ li) {
+      display: flex;
+    }
+
+    .breadcrumb__more ~ li:not(:nth-last-child(-n + 2)) {
+      display: none;
+    }
+  }
+}
+
 // Information only, not a choice
 .user-menu__entry {
   cursor: default;

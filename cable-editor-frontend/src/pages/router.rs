@@ -3,7 +3,9 @@ use crate::components::menu::list_cabinet_type::ListCabinetType;
 use crate::components::menu::list_duct::ListDuct;
 use crate::components::menu::list_panel::ListPanel;
 use crate::components::menu::list_plan::ListPlan;
-use crate::components::menu::{BreadcrumbItem, MenuDropdown, MenuEntry, MenuEntryGroup};
+use crate::components::menu::{
+    Breadcrumb, BreadcrumbItem, MenuDropdown, MenuEntry, MenuEntryGroup,
+};
 use crate::{
     components::{
         netbox::NetboxHint,
@@ -411,23 +413,17 @@ impl AppRoute {
         }
     }
     fn breadcrumb(&self) -> Html {
+        let plan = match self {
+            AppRoute::ListOfPlans => html!(<ListPlan/>),
+            AppRoute::Plan { plan_id, view } => html!(<ListPlan {plan_id} view={view.clone()}/>),
+        };
         let mut items = Vec::new();
-        items.push(match self {
-            AppRoute::ListOfPlans => {
-                html!(<ListPlan/>)
-            }
-            AppRoute::Plan { plan_id, view } => {
-                html!(<ListPlan {plan_id} view={view.clone()}/>)
-            }
-        });
         if let AppRoute::Plan { plan_id, view } = self {
             view.append_breadcrumbs(*plan_id, &mut items);
         }
         // The menu components render their items themselves (`menu::BreadcrumbItem`)
         html! {
-            <nav class="pf-v6-c-breadcrumb" aria-label="breadcrumb">
-                <ol class="pf-v6-c-breadcrumb__list" role="list">{for items}</ol>
-            </nav>
+            <Breadcrumb route={self.without_state()} {plan}>{for items}</Breadcrumb>
         }
     }
 }

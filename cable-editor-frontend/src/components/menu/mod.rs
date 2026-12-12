@@ -1,13 +1,15 @@
 use crate::components::load::Load;
 use crate::{
-    components::recovery::Recovery, graphql::authenticated::current_user::Role,
+    components::{icon_button::IconButton, recovery::Recovery},
+    graphql::authenticated::current_user::Role,
     pages::router::AppRoute,
 };
 use patternfly_yew::prelude::{Icon, MenuToggleVariant, Spinner};
 use popup::{MenuActionItem, MenuGroup, MenuLinkItem, PopupMenu};
 use std::borrow::Cow;
 use yew::{
-    AttrValue, Html, Properties, function_component, html, html::ChildrenProps, use_context,
+    AttrValue, Html, Properties, classes, function_component, html, html::ChildrenProps,
+    use_context, use_effect_with, use_state_eq,
 };
 
 pub mod list_cabinet;
@@ -41,6 +43,47 @@ pub struct MenuEntry {
 pub struct MenuEntryGroup {
     pub title: &'static str,
     pub entries: Box<[MenuEntry]>,
+}
+
+#[derive(Properties, PartialEq)]
+pub struct BreadcrumbProps {
+    /// The page, collapsing the levels again when it changes
+    pub route: AppRoute,
+    /// The first item, the plan, always shown
+    pub plan: Html,
+    /// The items after it
+    pub children: Html,
+}
+
+/// The breadcrumb: on phones the plan and the last two levels, the levels between behind „…“,
+/// which shows them all until the next page. The menu components render their items
+/// themselves (`BreadcrumbItem`), so how many there are is left to the CSS (`.breadcrumb__more`).
+#[function_component]
+pub fn Breadcrumb(props: &BreadcrumbProps) -> Html {
+    let expanded = use_state_eq(|| false);
+    {
+        let expanded = expanded.clone();
+        use_effect_with(props.route.clone(), move |_| expanded.set(false));
+    }
+    let onclick = {
+        let expanded = expanded.clone();
+        move |_| expanded.set(true)
+    };
+    html! {
+        <nav
+            class={classes!("pf-v6-c-breadcrumb", "breadcrumb", expanded.then_some("breadcrumb--expanded"))}
+            aria-label="breadcrumb"
+        >
+            <ol class="pf-v6-c-breadcrumb__list" role="list">
+                {props.plan.clone()}
+                <li class="pf-v6-c-breadcrumb__item breadcrumb__more">
+                    <span class="pf-v6-c-breadcrumb__item-divider">{Icon::AngleRight}</span>
+                    <IconButton icon={html!("…")} name="Alle Ebenen zeigen" {onclick}/>
+                </li>
+                {props.children.clone()}
+            </ol>
+        </nav>
+    }
 }
 
 /// One item of the breadcrumb, with the divider before it (PatternFly hides the first one). The

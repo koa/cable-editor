@@ -25,3 +25,6 @@ Stand: 27.09.2026.
   des Elements darüber und die Elemente eine Ebene tiefer (bei einem Schacht seine Ansichten
   und Root-Panels, bei einem Panel seine Ansichten und Unterpanels). Auf einer Ansicht ist
   die Ansicht aktiv, auf einem Panel das Panel.
+- Auf dem Handy zeigt der Breadcrumb die Planung und die letzten zwei Ebenen, die Ebenen
+  dazwischen hinter „…“, das sie bis zur nächsten Seite alle zeigt: sonst stünden auf einer
+  Panel-Seite bis zu sechs Zeilen vor dem Titel.

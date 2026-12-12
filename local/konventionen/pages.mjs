@@ -169,6 +169,9 @@ const FORBIDDEN_BUTTONS = /^(Ja|Nein|OK|Drucken|Drucken \/ PDF|Änderungen Speic
 
 // The menus of the breadcrumb bar: each offers one level, with exactly one entry selected
 async function checkBreadcrumb(page, where, route) {
+  // On phones the levels between the plan and the last two are behind „…“
+  const more = page.getByRole('button', { name: 'Alle Ebenen zeigen' });
+  if (await more.isVisible()) await more.click();
   const toggles = page.locator('.breadcrumb-bar .popup-menu > button, .breadcrumb-bar .popup-menu .pf-v6-c-menu-toggle');
   const count = await toggles.count();
   for (let i = 0; i < count; i++) {
