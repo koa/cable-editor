@@ -4,13 +4,17 @@ use crate::util::request;
 use crate::{
     components::page_layout::{PageLayout, object_title},
     components::table::{TreeModel, TreeState, TreeTable, TreeTableColumn, TreeTableContext},
-    components::{icon_button::IconButton, plan_link::PlanButton, unsaved::Unsaved},
+    components::{
+        icon_button::IconButton,
+        menu::popup::{MenuGroup, MenuLinkItem, PopupMenu},
+        unsaved::Unsaved,
+    },
     error::FrontendError,
     graphql::authenticated::{
         IdOrNew,
         cabinet_details::{PanelTreeEntry, SchachtPanelTree},
     },
-    pages::router::{CabinetView, PanelView, PlanView, PortKinds},
+    pages::router::{AppRoute, CabinetView, PanelView, PlanView, PortKinds},
     util::{get_credentials, replace_view, toast_error, toast_success},
 };
 
@@ -19,7 +23,8 @@ use crate::graphql::authenticated::edit_cabinet::{
     FlatPanelInput, OverviewNetboxDevice, update_panels_in_cabinet,
 };
 use patternfly_yew::prelude::{
-    Button, ButtonVariant, Cell, Icon, TableColumn, TableHeader, TableMode, TextInput,
+    Button, ButtonVariant, Cell, ColumnWidth, Icon, MenuToggleVariant, TableColumn, TableHeader,
+    TableMode, TextInput,
 };
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -157,21 +162,36 @@ impl TreeTableColumn<IdOrNew, PanelEntry, PanelEditAction> for Columns {
 
                     buttons.push(html!(<IconButton icon={Icon::Trash} name="Entfernen" {onclick} variant={ButtonVariant::DangerSecondary} />))
                 }
+                // Its views that can do anything for its ports, in a menu: they leave the editor,
+                // so only once it is saved
                 if !*modified && let IdOrNew::Id(id) = &context.key {
                     let id = *id;
-                    let panel = |view| PlanView::Panel { id, view };
-                    // The panel's views that can do anything for its ports
-                    for view in [
-                        PanelView::Edit,
+                    let plan_id = *plan_id;
+                    let items = [
                         PanelView::Show,
-                        PanelView::Loop,
+                        PanelView::Edit,
                         PanelView::Attach,
-                    ] {
-                        if view.offered(*plan_id, context.row.kinds) {
-                            buttons
-                                .push(html!(<PlanButton to={panel(view)} label={view.title()}/>));
-                        }
-                    }
+                        PanelView::Loop,
+                    ]
+                    .into_iter()
+                    .filter(|view| view.offered(plan_id, context.row.kinds))
+                    .map(|view| {
+                        let to = AppRoute::Plan {
+                            plan_id,
+                            view: PlanView::Panel { id, view },
+                        };
+                        html_nested!(<MenuLinkItem {to}>{view.title()}</MenuLinkItem>)
+                    });
+                    buttons.push(html! {
+                        <PopupMenu
+                            variant={MenuToggleVariant::Plain}
+                            icon={Icon::EllipsisV}
+                            aria_label="Ansichten des Panels"
+                            align_end=true
+                        >
+                            <MenuGroup>{for items}</MenuGroup>
+                        </PopupMenu>
+                    });
                 }
 
                 Cell::new(html!(<div class="panel-actions">{for buttons}</div>))
@@ -498,10 +518,10 @@ impl EditCabinetPanels {
             let netbox_devices = self.netbox_devices.clone();
             let header = html_nested! {
                 <TableHeader<Columns>>
-                    <TableColumn<Columns> label="Name" index={Columns::Name} />
-                    <TableColumn<Columns> label="Netbox" index={Columns::SelectNetbox(netbox_devices)} />
+                    <TableColumn<Columns> label="Name" index={Columns::Name} width={ColumnWidth::Percent(35)} />
+                    <TableColumn<Columns> label="Netbox" index={Columns::SelectNetbox(netbox_devices)} width={ColumnWidth::Percent(30)} />
                     // Labelled, as the phone layout of tree tables hides cells without a label
-                    <TableColumn<Columns> label="Aktionen" index={Columns::Actions{modified,plan_id}} />
+                    <TableColumn<Columns> label="Aktionen" index={Columns::Actions{modified,plan_id}} width={ColumnWidth::Percent(35)} />
                 </TableHeader<Columns>>
             };
             let model = self.model.clone();
