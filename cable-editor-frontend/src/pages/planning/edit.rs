@@ -434,7 +434,7 @@ impl EditPlan {
             <>
                 <Form>
                     <FormGroup label="Art">
-                        <div><strong>{kind}</strong></div>
+                        <div>{kind}</div>
                     </FormGroup>
 
                     <FormGroup label="Name">
