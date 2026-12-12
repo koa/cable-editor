@@ -23,8 +23,8 @@ use crate::{
 };
 use cable_editor_common::ObjectKind;
 use patternfly_yew::prelude::{
-    Button, ButtonVariant, Cell, CellContext, Color, Form, FormGroup, Label, Level, Panel,
-    PanelMain, PanelMainBody, TableColumn, TableEntryRenderer, TableHeader, TextInput, Title,
+    Button, ButtonVariant, Cell, CellContext, Color, Form, FormGroup, Label, Level, TableColumn,
+    TableEntryRenderer, TableHeader, TextInput, Title,
 };
 use std::{collections::HashMap, rc::Rc};
 use yew::{Callback, Component, Context, Html, Properties, html, html::IntoPropValue, html_nested};
@@ -431,53 +431,49 @@ impl EditPlan {
         };
 
         html! {
-            <Panel>
-                <PanelMain>
-                    <PanelMainBody>
-                        <Form>
-                            <FormGroup label="Art">
-                                <div><strong>{kind}</strong></div>
-                            </FormGroup>
+            <>
+                <Form>
+                    <FormGroup label="Art">
+                        <div><strong>{kind}</strong></div>
+                    </FormGroup>
 
-                            <FormGroup label="Name">
-                                <TextInput
-                                    value={self.edit_name.clone()}
-                                    onchange={ctx.link().callback(Msg::UpdateNameInput)}
-                                    disabled={!can_rename || self.saving}
-                                />
-                            </FormGroup>
-                            if can_rename {
-                                <SaveActions
-                                    can_save={name_changed}
-                                    saving={self.saving}
-                                    on_save={ctx.link().callback(|()| Msg::SaveName)}
-                                />
-                            }
-                            <FormGroup label="Netbox">
-                                if details.netbox_active {
-                                    <div>
-                                        <Label label="In Netbox aktiv" compact=true color={Color::Blue}/>
-                                        {" Netbox zeigt die Circuits dieser Planung."}
-                                    </div>
-                                } else {
-                                    <div>{"Netbox zeigt die Circuits einer anderen Planung."}</div>
-                                }
-                            </FormGroup>
-                        </Form>
-
-                        if is_open {
-                            <div class="pf-v6-u-mt-xl">
-                                <Title level={Level::H2}>{"Geplante Änderungen"}</Title>
-                                <ListTable<Columns, PortUsageRow>
-                                    {header}
-                                    rows={Rc::new(rows)}
-                                    empty="Keine geplanten Änderungen."
-                                />
+                    <FormGroup label="Name">
+                        <TextInput
+                            value={self.edit_name.clone()}
+                            onchange={ctx.link().callback(Msg::UpdateNameInput)}
+                            disabled={!can_rename || self.saving}
+                        />
+                    </FormGroup>
+                    if can_rename {
+                        <SaveActions
+                            can_save={name_changed}
+                            saving={self.saving}
+                            on_save={ctx.link().callback(|()| Msg::SaveName)}
+                        />
+                    }
+                    <FormGroup label="Netbox">
+                        if details.netbox_active {
+                            <div>
+                                <Label label="In Netbox aktiv" compact=true color={Color::Blue}/>
+                                {" Netbox zeigt die Circuits dieser Planung."}
                             </div>
+                        } else {
+                            <div>{"Netbox zeigt die Circuits einer anderen Planung."}</div>
                         }
-                    </PanelMainBody>
-                </PanelMain>
-            </Panel>
+                    </FormGroup>
+                </Form>
+
+                if is_open {
+                    <div class="pf-v6-u-mt-xl">
+                        <Title level={Level::H2}>{"Geplante Änderungen"}</Title>
+                        <ListTable<Columns, PortUsageRow>
+                            {header}
+                            rows={Rc::new(rows)}
+                            empty="Keine geplanten Änderungen."
+                        />
+                    </div>
+                }
+            </>
         }
     }
 }

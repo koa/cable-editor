@@ -26,8 +26,7 @@ use crate::graphql::authenticated::connections::{FiberOwnEnd, PortUsageUpdateAct
 use itertools::Itertools;
 use patternfly_yew::prelude::{
     Alert, AlertType, Button, ButtonVariant, Cell, CellContext, ColumnWidth, FormGroup, Grid,
-    GridItem, Icon, Panel, PanelMain, PanelMainBody, Switch, TableColumn, TableEntryRenderer,
-    TableHeader,
+    GridItem, Icon, Switch, TableColumn, TableEntryRenderer, TableHeader,
 };
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -516,30 +515,26 @@ impl LoopPortEditor {
         self.unsaved.set(!unmodified && !self.saving);
 
         html! {
-            <Panel>
-                <PanelMain>
-                    <PanelMainBody>
+            <>
 
-                        if let (Some(cable_a), Some(cable_b)) = (&self.cable_a, &self.cable_b) {
-                            { render_active_pair(cable_a, cable_b) }
+                if let (Some(cable_a), Some(cable_b)) = (&self.cable_a, &self.cable_b) {
+                    { render_active_pair(cable_a, cable_b) }
 
-                            // The fibers, once both cables are chosen
-                            <Saving saving={self.saving}>
-                                <div class="pf-v6-u-mt-lg">
-                                    { self.render_fiber_table(ctx) }
-                                </div>
-                            </Saving>
-                            <SaveActions
-                                can_save={!unmodified}
-                                saving={self.saving}
-                                on_save={ctx.link().callback(|()| Msg::Save)}
-                            />
-                        } else {
-                            { self.render_cable_selection(ctx) }
-                        }
-                    </PanelMainBody>
-                </PanelMain>
-            </Panel>
+                    // The fibers, once both cables are chosen
+                    <Saving saving={self.saving}>
+                        <div class="pf-v6-u-mt-lg">
+                            { self.render_fiber_table(ctx) }
+                        </div>
+                    </Saving>
+                    <SaveActions
+                        can_save={!unmodified}
+                        saving={self.saving}
+                        on_save={ctx.link().callback(|()| Msg::Save)}
+                    />
+                } else {
+                    { self.render_cable_selection(ctx) }
+                }
+            </>
         }
     }
 

@@ -28,9 +28,8 @@ use crate::{
 use cable_editor_common::ObjectKind;
 use itertools::Itertools;
 use patternfly_yew::prelude::{
-    Alert, AlertType, Button, ButtonVariant, Cell, CellContext, Icon, Panel, PanelMain,
-    PanelMainBody, SelectItemRenderer, Split, SplitItem, Stack, StackItem, TableColumn,
-    TableEntryRenderer, TableHeader,
+    Alert, AlertType, Button, ButtonVariant, Cell, CellContext, Icon, SelectItemRenderer, Split,
+    SplitItem, Stack, StackItem, TableColumn, TableEntryRenderer, TableHeader,
 };
 use std::{
     collections::{BTreeMap, HashSet},
@@ -355,29 +354,25 @@ impl AttachFiber {
         let can_save = has_changes && validation_errors.is_empty();
 
         html! {
-            <Panel>
-                <PanelMain>
-                    <PanelMainBody>
-                        // One warning per rule, naming its ports, not one per port
-                        { for validation_errors.iter().map(|(rule, ports)| html! {
-                            <Alert title={*rule} r#type={AlertType::Warning} inline=true>
-                                <p>{format!("{}: {}", if ports.len() == 1 { "Port" } else { "Ports" }, ports.join(", "))}</p>
-                            </Alert>
-                        }) }
+            <>
+                // One warning per rule, naming its ports, not one per port
+                { for validation_errors.iter().map(|(rule, ports)| html! {
+                    <Alert title={*rule} r#type={AlertType::Warning} inline=true>
+                        <p>{format!("{}: {}", if ports.len() == 1 { "Port" } else { "Ports" }, ports.join(", "))}</p>
+                    </Alert>
+                }) }
 
-                        <Saving saving={self.saving}>
-                            <div class="pf-v6-u-mt-lg">
-                                { self.render_port_table(ctx) }
-                            </div>
-                        </Saving>
-                        <SaveActions
-                            {can_save}
-                            saving={self.saving}
-                            on_save={ctx.link().callback(|()| Msg::Save)}
-                        />
-                    </PanelMainBody>
-                </PanelMain>
-            </Panel>
+                <Saving saving={self.saving}>
+                    <div class="pf-v6-u-mt-lg">
+                        { self.render_port_table(ctx) }
+                    </div>
+                </Saving>
+                <SaveActions
+                    {can_save}
+                    saving={self.saving}
+                    on_save={ctx.link().callback(|()| Msg::Save)}
+                />
+            </>
         }
     }
 
