@@ -32,7 +32,7 @@ use std::{
     collections::{BTreeMap, HashMap, HashSet},
     rc::Rc,
 };
-use yew::{Callback, Component, Context, Html, Properties, html, html::IntoPropValue, html_nested};
+use yew::{Callback, Component, Context, Html, Properties, html, html_nested};
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 enum Columns {
@@ -68,8 +68,31 @@ struct FiberData {
     status: FiberStatus,
     modified_in_plan: bool,
     reset: bool,
-    end_port_a: Option<SignalEnd>,
-    end_port_b: Option<SignalEnd>,
+    end_port_a: FarEnd,
+    end_port_b: FarEnd,
+}
+
+/// Where a looped fiber ends beyond the other end of its cable
+#[derive(Clone, PartialEq, Debug)]
+enum FarEnd {
+    /// The cable doesn't end in this Schacht, its other end isn't known
+    Unknown,
+    /// Not on a port at the cable's other end
+    NotAttached,
+    Signal(SignalEnd),
+}
+
+impl FarEnd {
+    fn of(fiber: Option<&FiberOwnEnd>) -> Self {
+        match fiber.and_then(|f| f.other_end.as_ref()) {
+            None => Self::Unknown,
+            Some(end) => end
+                .used_port
+                .as_ref()
+                .and_then(|p| p.panel_side_end.clone())
+                .map_or(Self::NotAttached, Self::Signal),
+        }
+    }
 }
 
 /// A row of the matrix: one fiber
@@ -153,11 +176,17 @@ impl TableEntryRenderer<Columns> for FiberLoopEntry {
             }
             Columns::TerminationA | Columns::TerminationB => {
                 let end_port = if let Columns::TerminationA = context.column {
-                    self.data.end_port_a.as_ref()
+                    &self.data.end_port_a
                 } else {
-                    self.data.end_port_b.as_ref()
+                    &self.data.end_port_b
                 };
-                Cell::new(end_port.map(SignalEnd::to_string).into_prop_value())
+                Cell::new(match end_port {
+                    FarEnd::Unknown => html!("–"),
+                    FarEnd::NotAttached => {
+                        html!(<span class="pf-v6-u-text-color-subtle">{"nicht aufgelegt"}</span>)
+                    }
+                    FarEnd::Signal(end) => html!(end.to_string()),
+                })
             }
         }
     }
@@ -695,16 +724,8 @@ impl LoopPortEditor {
                         .and_then(|f| f.used_port.as_ref())
                         .map(|p| p.modified_in_plan)
                         .unwrap_or_default();
-                let end_port_a = fiber_a
-                    .and_then(|f| f.other_end.as_ref())
-                    .and_then(|e| e.used_port.as_ref())
-                    .and_then(|p| p.panel_side_end.as_ref())
-                    .cloned();
-                let end_port_b = fiber_b
-                    .and_then(|f| f.other_end.as_ref())
-                    .and_then(|e| e.used_port.as_ref())
-                    .and_then(|p| p.panel_side_end.as_ref())
-                    .cloned();
+                let end_port_a = FarEnd::of(fiber_a);
+                let end_port_b = FarEnd::of(fiber_b);
 
                 states.insert(
                     fiber_key,
