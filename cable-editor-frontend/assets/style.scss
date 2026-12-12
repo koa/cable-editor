@@ -750,6 +750,11 @@ $fibers: (
   }
 }
 
+// The facts below a form of the map's panel, as far from it as its fields from each other
+.map-page .pf-v6-c-form + .pf-v6-c-description-list {
+  margin-block-start: var(--pf-t--global--spacer--gap--group-to-group--vertical--default);
+}
+
 .map-page__note {
   color: var(--pf-t--global--text--color--subtle);
   font-size: var(--pf-t--global--font--size--sm);
