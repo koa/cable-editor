@@ -254,6 +254,19 @@ $fibers: (
         color: var(--pf-t--global--text--color--subtle);
       }
     }
+
+    // The symbol's title as text where there is no tooltip, on phones
+    .flow-status {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--pf-t--global--spacer--sm);
+    }
+
+    .flow-status__text {
+      @media not #{$phone} {
+        display: none;
+      }
+    }
   }
 }
 

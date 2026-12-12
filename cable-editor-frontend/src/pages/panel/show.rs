@@ -378,7 +378,7 @@ impl ShowPanel {
             .is_some_and(|u| u.modified_in_plan)
             || port.back_usage.as_ref().is_some_and(|u| u.modified_in_plan);
 
-        let flow_icon = match port.port_type {
+        let (flow_class, flow_icon, flow_title) = match port.port_type {
             PortType::Loop => {
                 let title = if let Some(fiber_info) = loop_fiber {
                     format!(
@@ -388,35 +388,37 @@ impl ShowPanel {
                 } else {
                     "Schleife / Loop".to_string()
                 };
-                html! {
-                    <span class="flow-badge loop-flow" {title}>
-                        {Icon::Redo}
-                    </span>
-                }
+                ("loop-flow", Icon::Redo.as_html(), title)
             }
             _ => {
                 let has_front = port.front_usage.as_ref().and_then(|u| u.fiber).is_some();
                 let has_back = port.back_usage.as_ref().and_then(|u| u.fiber).is_some();
-                if has_front && has_back {
-                    html! {
-                        <span class="flow-badge connected-flow" title="Beidseitig durchverbunden">
-                            {Icon::ArrowRight}
-                        </span>
-                    }
+                let (class, icon, title) = if has_front && has_back {
+                    (
+                        "connected-flow",
+                        Icon::ArrowRight.as_html(),
+                        "Beidseitig durchverbunden",
+                    )
                 } else if has_front || has_back {
-                    html! {
-                        <span class="flow-badge partial-flow" title="Einseitig belegt">
-                            {Icon::AngleRight}
-                        </span>
-                    }
+                    (
+                        "partial-flow",
+                        Icon::AngleRight.as_html(),
+                        "Einseitig belegt",
+                    )
                 } else {
-                    html! {
-                        <span class="flow-badge empty-flow" title="Unbelegt">
-                            {"—"}
-                        </span>
-                    }
-                }
+                    ("empty-flow", html!("—"), "Unbelegt")
+                };
+                (class, icon, title.to_string())
             }
+        };
+        // Phones have no tooltip: there the title follows the symbol
+        let flow_icon = html! {
+            <span class="flow-status">
+                <span class={classes!("flow-badge", flow_class)} title={flow_title.clone()}>
+                    {flow_icon}
+                </span>
+                <span class="flow-status__text">{flow_title}</span>
+            </span>
         };
 
         let port_identity = if let Some(fiber_info) = loop_fiber {
