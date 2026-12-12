@@ -111,13 +111,15 @@ where
             let cell = row.render_cell(CellContext {
                 column: &column.props.index,
             });
+            // One element: in grid mode PatternFly puts only a cell's element children beside
+            // its label, every further child and bare text gets a grid row of its own
             html! {
                 <TableData
                     data_label={column.props.label.clone().map(AttrValue::from)}
                     center={cell.center}
                     text_modifier={cell.text_modifier}
                 >
-                    {cell.content}
+                    <div>{cell.content}</div>
                 </TableData>
             }
         });
