@@ -808,11 +808,12 @@ pub fn table_row(props: &TreeTableRowProperties) -> Html {
     if props.selected {
         class.push("pf-m-selected");
     }
+    // As in PatternFly's tree table: the toggle a cell of its own in the title cell, the row
+    // marked expanded
     let header_column_content = if props.expandable {
-        //class.push("pf-v6-c-table__expandable-row");
-        class.push("pf-v6-c-table__toggle");
-        let mut button_class = classes!("pf-v6-c-table__td", "pf-v6-c-table__toggle");
+        let mut button_class = classes!("pf-v6-c-button", "pf-m-plain");
         if props.expanded {
+            class.push("pf-m-expanded");
             button_class.push("pf-m-expanded");
         }
         let onclick = {
@@ -825,16 +826,20 @@ pub fn table_row(props: &TreeTableRowProperties) -> Html {
             "Aufklappen"
         };
         html! {
-            <button
-                type="button"
-                class={classes!("pf-v6-c-button", "pf-m-plain", button_class)}
-                {onclick}
-                aria-expanded={props.expanded.to_string()}
-                aria-label={name}
-                title={name}
-            >
-                <div class="pf-v6-c-table__toggle-icon">{ Icon::AngleDown }</div>
-            </button>
+            <span class="pf-v6-c-table__td pf-v6-c-table__toggle">
+                <button
+                    type="button"
+                    class={button_class}
+                    {onclick}
+                    aria-expanded={props.expanded.to_string()}
+                    aria-label={name}
+                    title={name}
+                >
+                    <span class="pf-v6-c-button__icon">
+                        <div class="pf-v6-c-table__toggle-icon">{ Icon::AngleRight }</div>
+                    </span>
+                </button>
+            </span>
         }
     } else {
         html! {}
@@ -843,7 +848,13 @@ pub fn table_row(props: &TreeTableRowProperties) -> Html {
         class.push("pf-v6-c-table__control-row");
     }
     html! {
-        <tr class={class.clone()} role="row" onclick={props.onclick.clone()} aria-level={props.level.to_string()}>
+        <tr
+            class={class.clone()}
+            role="row"
+            onclick={props.onclick.clone()}
+            aria-level={props.level.to_string()}
+            aria-expanded={props.expandable.then(|| props.expanded.to_string())}
+        >
             <th class="pf-v6-c-table__th pf-v6-c-table__tree-view-title-cell">
                 <div class="pf-v6-c-table__tree-view-main">
                     {header_column_content}
