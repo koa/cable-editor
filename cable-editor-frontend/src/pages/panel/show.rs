@@ -30,8 +30,8 @@ use crate::{
 use cable_editor_common::ObjectKind;
 use patternfly_yew::prelude::{
     Badge, Card, CardBody, CardHeader, CardHeaderActionsObject, CardSize, CardTitle, Cell,
-    CellContext, Color, ColumnWidth, Divider, EmptyState, Flex, FlexItem, Grid, GridItem, Icon,
-    Label, Level, TableColumn, TableEntryRenderer, TableHeader, Title, WithBreakpointExt,
+    CellContext, Color, ColumnWidth, Divider, EmptyState, Grid, GridItem, Icon, Label, Level,
+    TableColumn, TableEntryRenderer, TableHeader, Title, WithBreakpointExt,
 };
 use std::rc::Rc;
 use yew::{
@@ -123,8 +123,28 @@ impl Component for ShowPanel {
     }
 
     fn view(&self, ctx: &Context<Self>) -> Html {
+        let loaded = self.data.loaded();
+        let title = object_title(
+            PanelView::Show.title(),
+            loaded.and_then(|data| data.panel.name.as_deref()),
+        );
+        let actions = loaded
+            .map(|data| {
+                let panel = &data.panel;
+                vec![
+                    html!(<PrintPageButton />),
+                    html! {
+                        <PanelLabelButton
+                            id={panel.id}
+                            name={panel.name.clone()}
+                            parents={panel.parent_chain.iter().filter_map(|p| p.name.clone()).collect::<Vec<_>>()}
+                        />
+                    },
+                ]
+            })
+            .unwrap_or_default();
         html! {
-            <PageLayout title={object_title(PanelView::Show.title(), self.data.loaded().and_then(|data| data.panel.name.as_deref()))}>{self.view_content(ctx)}</PageLayout>
+            <PageLayout {title} {actions}>{self.view_content(ctx)}</PageLayout>
         }
     }
 }
@@ -196,19 +216,6 @@ impl ShowPanel {
                     </div>
                 </div>
 
-                <div class="no-print pf-v6-u-mb-md">
-                    <Flex>
-                        <FlexItem><PrintPageButton /></FlexItem>
-                        <FlexItem>
-                            <PanelLabelButton
-                                id={root_panel.id}
-                                name={root_panel.name.clone()}
-                                parents={root_panel.parent_chain.iter().filter_map(|p| p.name.clone()).collect::<Vec<_>>()}
-                            />
-                        </FlexItem>
-                    </Flex>
-                </div>
-
                 <Card class="pf-v6-u-mb-lg panel-overview__summary">
                     <CardHeader actions={(modified_ports > 0).then(|| header_actions(html! {
                         <Label color={Color::Orange} label={format!("{modified_ports} Ports geändert")}/>
@@ -278,6 +285,7 @@ impl ShowPanel {
                                 id={child_id}
                                 name={child.panel.name.clone()}
                                 parents={child.panel.parent_chain.iter().filter_map(|p| p.name.clone()).collect::<Vec<_>>()}
+                                compact=true
                             />
                             if can_plan {
                                 {planning_buttons(self.plan_id, child_id, &child.ports)}

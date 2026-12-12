@@ -128,7 +128,7 @@ impl TreeTableColumn<IdOrNew, PanelEntry, PanelEditAction> for Columns {
                     let onclick =
                         Callback::from(move |_| callback.emit(PanelEditAction::MoveUp(key)));
 
-                    buttons.push(html!(<IconButton icon={Icon::AngleDoubleLeft} name="Eine Ebene nach oben" {onclick} variant={ButtonVariant::Secondary} />))
+                    buttons.push(html!(<IconButton icon={Icon::AngleDoubleLeft} name="Eine Ebene nach oben" {onclick}/>))
                 }
                 if let Some(other_sibling) = context.previous_sibling {
                     let parent = context.parent.copied();
@@ -138,7 +138,7 @@ impl TreeTableColumn<IdOrNew, PanelEntry, PanelEditAction> for Columns {
                         callback.emit(PanelEditAction::ExchangeSiblings { parent, siblings })
                     });
 
-                    buttons.push(html!(<IconButton icon={Icon::LongArrowAltUp} name="Mit dem vorherigen Panel tauschen" {onclick} variant={ButtonVariant::Secondary}/>))
+                    buttons.push(html!(<IconButton icon={Icon::LongArrowAltUp} name="Mit dem vorherigen Panel tauschen" {onclick}/>))
                 }
                 if let Some(previous_sibling) = context.previous_sibling {
                     let entry = *context.key;
@@ -147,7 +147,7 @@ impl TreeTableColumn<IdOrNew, PanelEntry, PanelEditAction> for Columns {
                     let onclick = Callback::from(move |_| {
                         callback.emit(PanelEditAction::NewParent { entry, new_parent })
                     });
-                    buttons.push(html!(<IconButton icon={Icon::AngleDoubleRight} name="Unter das vorherige Panel einordnen" {onclick} variant={ButtonVariant::Secondary}/>))
+                    buttons.push(html!(<IconButton icon={Icon::AngleDoubleRight} name="Unter das vorherige Panel einordnen" {onclick}/>))
                 }
                 if context.children.is_empty() {
                     let key = *context.key;

@@ -129,9 +129,5 @@ pub fn OnMapButton(props: &OnMapButtonProps) -> Html {
     } else {
         "Auf der Karte zeigen"
     };
-    html! {
-        <div class="pf-v6-u-my-md">
-            <PlanButton to={PlanView::map_selecting(props.selection)} {label}/>
-        </div>
-    }
+    html!(<PlanButton to={PlanView::map_selecting(props.selection)} {label}/>)
 }

@@ -162,6 +162,9 @@ pub struct PrintLabelButtonProps {
     pub diameter: bool,
     #[prop_or(AttrValue::Static("Etikett drucken"))]
     pub label: AttrValue,
+    /// Only the label symbol, `label` its name: for a row of a table (section 6)
+    #[prop_or_default]
+    pub compact: bool,
 }
 
 /// Connects, asks for the text choice and cable diameter and prints the label.
@@ -204,7 +207,11 @@ pub fn PrintLabelButton(props: &PrintLabelButtonProps) -> Html {
     };
     html! {
         <>
-            <Button variant={ButtonVariant::Secondary} label={props.label.to_string()} {onclick} disabled={*busy}/>
+            if props.compact {
+                <IconButton icon={Icon::Tag.as_html()} name={props.label.clone()} {onclick} disabled={*busy}/>
+            } else {
+                <Button variant={ButtonVariant::Secondary} label={props.label.to_string()} {onclick} disabled={*busy}/>
+            }
             {error_view(&error)}
         </>
     }
@@ -559,6 +566,9 @@ pub struct PanelLabelButtonProps {
     pub name: Option<String>,
     /// Names of the parent panels, root first.
     pub parents: Vec<String>,
+    /// Only the label symbol, for a row of a table or a card's header
+    #[prop_or_default]
+    pub compact: bool,
 }
 
 /// Prints the panel name or its path from the root panel as label.
@@ -586,6 +596,6 @@ pub fn PanelLabelButton(props: &PanelLabelButtonProps) -> Html {
         return Html::default();
     }
     html! {
-        <PrintLabelButton texts={(*texts).clone()} diameter=false/>
+        <PrintLabelButton texts={(*texts).clone()} diameter=false compact={props.compact}/>
     }
 }

@@ -45,9 +45,9 @@ impl TableEntryRenderer<Columns> for SchachtCableEnd {
                 <SchachtLink id={path.far_schacht.id} text={path.far_schacht.name.clone()}/>
             })),
             Columns::Label => Cell::new(self.label_text().into_prop_value()),
-            Columns::Print => {
-                Cell::new(html!(<PrintLabelButton texts={LabelText::single(self.label_text())}/>))
-            }
+            Columns::Print => Cell::new(
+                html!(<PrintLabelButton texts={LabelText::single(self.label_text())} compact=true/>),
+            ),
         }
     }
 }
@@ -81,6 +81,7 @@ fn view_panel(panel: &SchachtPanelEntry) -> Html {
                         id={panel.id}
                         name={panel.name.clone()}
                         parents={panel.parents.clone()}
+                        compact=true
                     />
                 </div>
             </div>
@@ -161,14 +162,31 @@ impl Component for CabinetOverview {
             CabinetView::Overview.title(),
             self.schacht.loaded().map(|schacht| &schacht.name),
         );
+        // On the map its properties, here its panels: both open the Schacht's editors
+        let role = get_role(ctx.link());
+        let edit_panels = PlanView::Cabinet {
+            id: ctx.props().cabinet_id,
+            view: CabinetView::edit(),
+        };
+        let actions = self
+            .schacht
+            .loaded()
+            .map(|schacht| {
+                let on_map =
+                    html!(<OnMapButton selection={MapSelection::Schacht { id: schacht.id }} {role}/>);
+                let panels = (role >= edit_panels.required_role())
+                    .then(|| html!(<PlanButton to={edit_panels} label="Panels bearbeiten"/>));
+                [Some(on_map), panels].into_iter().flatten().collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
         html! {
-            <PageLayout {title}>{self.schacht.view(|schacht| self.view_schacht(ctx, schacht))}</PageLayout>
+            <PageLayout {title} {actions}>{self.schacht.view(|schacht| self.view_schacht(schacht))}</PageLayout>
         }
     }
 }
 
 impl CabinetOverview {
-    fn view_schacht(&self, ctx: &Context<Self>, schacht: &SchachtCables) -> Html {
+    fn view_schacht(&self, schacht: &SchachtCables) -> Html {
         let header = html_nested! {
             <TableHeader<Columns>>
                 <TableColumn<Columns> label="Kabel" index={Columns::Cable}/>
@@ -178,11 +196,6 @@ impl CabinetOverview {
             </TableHeader<Columns>>
         };
         let panels = schacht.panels();
-        let edit_panels = PlanView::Cabinet {
-            id: ctx.props().cabinet_id,
-            view: CabinetView::edit(),
-        };
-        let role = get_role(ctx.link());
         let position = match schacht.position {
             Some(point) => format!("{} / {}", format_lv95(point.e), format_lv95(point.n)),
             None => "keine".to_string(),
@@ -199,8 +212,7 @@ impl CabinetOverview {
                 >
                     <DescriptionGroup term="Geändert">{schacht.changed_at.local()}</DescriptionGroup>
                 </SchachtProperties>
-                <OnMapButton selection={MapSelection::Schacht { id: schacht.id }} {role}/>
-                <div class="cabinet-overview__lists">
+                <div class="cabinet-overview__lists pf-v6-u-mt-lg">
                     <div>
                         <Title level={Level::H2}>{"Panels"}</Title>
                         if panels.is_empty() {
@@ -209,11 +221,6 @@ impl CabinetOverview {
                             <ul class="pf-v6-c-data-list pf-m-compact schacht-panels" role="list" aria-label="Panels">
                                 {for panels.iter().map(view_panel)}
                             </ul>
-                        }
-                        if role >= edit_panels.required_role() {
-                            <div class="pf-v6-u-mb-xl">
-                                <PlanButton to={edit_panels} label="Panels bearbeiten"/>
-                            </div>
                         }
                     </div>
                     <div>

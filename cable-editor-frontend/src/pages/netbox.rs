@@ -105,13 +105,27 @@ impl Component for NetboxPage {
     }
 
     fn view(&self, ctx: &Context<Self>) -> Html {
-        let content = self.sync.view(|sync| self.view_sync(ctx, sync));
-        html!(<PageLayout title="Netbox">{content}</PageLayout>)
+        let content = self.sync.view(|sync| self.view_sync(sync));
+        let actions = self
+            .sync
+            .loaded()
+            .map(|_| {
+                vec![html! {
+                    <Button
+                        variant={ButtonVariant::Secondary}
+                        label="Jetzt synchronisieren"
+                        disabled={self.starting}
+                        onclick={ctx.link().callback(|_| Msg::Start)}
+                    />
+                }]
+            })
+            .unwrap_or_default();
+        html!(<PageLayout title="Netbox" {actions}>{content}</PageLayout>)
     }
 }
 
 impl NetboxPage {
-    fn view_sync(&self, ctx: &Context<Self>, sync: &NetboxSync) -> Html {
+    fn view_sync(&self, sync: &NetboxSync) -> Html {
         let (state, color) = match sync.state {
             NetboxSyncState::Synchron => ("synchron", Color::Green),
             NetboxSyncState::Ausstehend => ("ausstehend", Color::Blue),
@@ -148,14 +162,6 @@ impl NetboxPage {
                 <p class="pf-v6-u-mt-md pf-v6-u-text-color-subtle">
                     {"Die Circuits werden nach jeder Änderung der aktiven Planung synchronisiert und zusätzlich alle paar Stunden, was auch Änderungen von Hand in Netbox ausgleicht. Welche Planung Netbox zeigt, bestimmt die Seite „Planung bearbeiten“ einer Planung."}
                 </p>
-                <div class="pf-v6-u-mt-md pf-v6-u-mb-xl">
-                    <Button
-                        variant={ButtonVariant::Secondary}
-                        label="Jetzt synchronisieren"
-                        disabled={self.starting}
-                        onclick={ctx.link().callback(|_| Msg::Start)}
-                    />
-                </div>
                 if let Some(error) = &sync.error {
                     {view_error(error)}
                 }

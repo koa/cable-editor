@@ -114,17 +114,13 @@ impl Component for ShowDuct {
     fn view(&self, ctx: &Context<Self>) -> Html {
         let loaded = self.duct.loaded();
         let title = object_title("Übersicht", loaded.map(DuctDetails::title));
-        let content = self.duct.view(|duct| {
-            html! {
-                <>
-                    {view_details(duct)}
-                    <OnMapButton selection={MapSelection::Duct { id: duct.id }} role={get_role(ctx.link())}/>
-                </>
-            }
-        });
+        let content = self.duct.view(view_details);
+        let actions = loaded
+            .map(|duct| vec![html!(<OnMapButton selection={MapSelection::Duct { id: duct.id }} role={get_role(ctx.link())}/>)])
+            .unwrap_or_default();
         // The map's div is always there, so Leaflet keeps its element (see pages/map.rs)
         html! {
-            <PageLayout {title}>
+            <PageLayout {title} {actions}>
                 <div class="map-layout">
                     <div>{content}</div>
                     <div class="map-layout__map" ref={self.map.container()}/>

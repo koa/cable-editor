@@ -74,7 +74,7 @@ const NOT_FOUND = [
 const FAILING_CHANGES = [
   // The map saves what it collected at once (docs/karten-editor.md)
   { path: '/plan/0/map/schacht/1', needs: 'PLANNER', input: 0, click: /^Speichern$/, title: /Änderungen? konnten? nicht gespeichert werden/ },
-  { path: '/plan/1/edit', needs: 'PLANNER', input: 0, click: /^Umbenennen$/, title: /Plan(ung)? konnte nicht gespeichert werden/ },
+  { path: '/plan/1/edit', needs: 'PLANNER', input: 0, click: /^Speichern$/, title: /Plan(ung)? konnte nicht gespeichert werden/ },
   { path: '/plan/0/cabinettype/1', needs: 'ADMIN', input: 0, click: /^Speichern$/, title: /Schachttyp konnte nicht gespeichert werden/ },
   { path: '/plan/1/panel/22/edit', needs: 'PLANNER', input: 0, click: /Speichern$/, title: /(Ports|Panel) konnte(n)? nicht gespeichert werden/ },
   { path: '/plan/0/netbox', needs: 'ADMIN', click: /^Jetzt synchronisieren$/, title: /konnte nicht angestossen werden/ },
@@ -86,7 +86,7 @@ const FAILING_CHANGES = [
 const SUCCESSFUL_CHANGES = [
   { path: '/plan/0/map/schacht/1', needs: 'PLANNER', input: 0, click: /^Speichern$/, title: /^1 Änderung gespeichert$/ },
   { path: '/plan/0/map/cable/11', needs: 'PLANNER', input: 0, click: /^Speichern$/, title: /^1 Änderung gespeichert$/ },
-  { path: '/plan/1/edit', needs: 'PLANNER', input: 0, click: /^Umbenennen$/, untouched: true, title: /^Planung umbenannt$/ },
+  { path: '/plan/1/edit', needs: 'PLANNER', input: 0, click: /^Speichern$/, untouched: true, title: /^Planung umbenannt$/ },
   { path: '/plan/0/cabinettype/1', needs: 'ADMIN', input: 0, click: /^Speichern$/, untouched: true, title: /^Schachttyp gespeichert$/ },
   { path: '/plan/1/panel/22/edit', needs: 'PLANNER', input: 0, click: /^Speichern$/, untouched: true, title: /^Ports gespeichert$/ },
   { path: '/plan/0/netbox', needs: 'ADMIN', click: /^Jetzt synchronisieren$/, title: /^Sync angestossen$/ },

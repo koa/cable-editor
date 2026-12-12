@@ -170,6 +170,12 @@ und was das Backend liefert, steht in `fehlermeldungen.md`, der Aufbau des Bread
   `SortableRow`, wie sie sich je Spalte vergleichen (Namen wie angezeigt, Zahlen nach Wert;
   Symbole und Aktionen nicht). Was man mit der Liste tun kann („Neuer Schacht“, „Neue
   Planung“) steht in `actions`, in einer Toolbar über der Tabelle, auch ohne Zeilen.
+- **Aktionen einer Seite:** was man auf einer Seite tun kann („Auf der Karte bearbeiten“,
+  „Panels bearbeiten“, „Seite drucken“, „Planung abschliessen“, „Jetzt synchronisieren“) steht in
+  einer Toolbar unter dem Titel (`PageLayout`'s `actions`), die primäre zuerst, nicht gedruckt;
+  bei Listen die Toolbar über der Tabelle (`ListTable`'s `actions`). Ein Editor speichert unten
+  (`SaveActions`), auch der Name einer Planung. Ausnahme: „Herunterladen“ beim Leitungskataster
+  steht neben dem Stand der Lieferung, zu dem es gehört.
 - **Aktionen einer Zeile:** in der letzten Spalte ohne Überschrift. Handgriffe eines Editors
   (verschieben, entfernen) sind Symbolknöpfe nebeneinander, Aktionen mit Text ab zwei ein Menü
   (`PopupMenu`), eine einzelne ein Knopf.

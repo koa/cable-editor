@@ -111,8 +111,15 @@ impl Component for WorkOrder {
 
     fn view(&self, ctx: &Context<Self>) -> Html {
         let title = object_title("Arbeitsauftrag", self.plan.loaded().map(|plan| &plan.name));
+        // Printing makes sense once there is work to print
+        let actions = self
+            .plan
+            .loaded()
+            .filter(|plan| !plan.is_baseline && !schacht_orders(&plan.changed_ports).is_empty())
+            .map(|_| vec![html!(<PrintPageButton/>)])
+            .unwrap_or_default();
         html! {
-            <PageLayout {title}>{self.plan.view(|plan| self.view_plan(ctx, plan))}</PageLayout>
+            <PageLayout {title} {actions}>{self.plan.view(|plan| self.view_plan(ctx, plan))}</PageLayout>
         }
     }
 }
@@ -146,7 +153,6 @@ impl WorkOrder {
                         <Select<i32> value={schacht} {onchange} placeholder="Alle Schächte"
                             options={orders.iter().map(|order| (order.schacht.id, order.schacht.name.clone())).collect::<Box<[_]>>()}/>
                     </FormGroup>
-                    <PrintPageButton/>
                 </div>
                 { for orders
                     .iter()

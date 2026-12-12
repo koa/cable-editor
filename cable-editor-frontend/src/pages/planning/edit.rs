@@ -2,6 +2,7 @@ use crate::components::dialog::{Confirmation, ask};
 use crate::components::fiber::FiberNumber;
 use crate::components::load::Load;
 use crate::components::page_layout::{PageLayout, object_title};
+use crate::components::save_actions::SaveActions;
 use crate::components::unsaved::Unsaved;
 use crate::graphql::authenticated::port_label;
 use crate::util::request;
@@ -22,9 +23,8 @@ use crate::{
 };
 use cable_editor_common::ObjectKind;
 use patternfly_yew::prelude::{
-    ActionGroup, Button, ButtonVariant, Cell, CellContext, Color, Form, FormGroup, InputGroup,
-    InputGroupItem, Label, Level, Panel, PanelMain, PanelMainBody, TableColumn, TableEntryRenderer,
-    TableHeader, TextInput, Title,
+    Button, ButtonVariant, Cell, CellContext, Color, Form, FormGroup, Label, Level, Panel,
+    PanelMain, PanelMainBody, TableColumn, TableEntryRenderer, TableHeader, TextInput, Title,
 };
 use std::{collections::HashMap, rc::Rc};
 use yew::{Callback, Component, Context, Html, Properties, html, html::IntoPropValue, html_nested};
@@ -313,8 +313,40 @@ impl Component for EditPlan {
     }
 
     fn view(&self, ctx: &Context<Self>) -> Html {
+        let details = self.details.loaded();
+        let title = object_title("Planung bearbeiten", details.map(|details| &details.name));
+        // The plan's actions, for admins: implementing it first, it ends the plan
+        let actions = details
+            .filter(|_| get_role(ctx.link()) >= Role::Admin)
+            .map(|details| {
+                let implement = (!details.is_baseline).then(|| {
+                    html! {
+                        <Button
+                            label="Planung abschliessen"
+                            variant={ButtonVariant::Primary}
+                            disabled={self.saving}
+                            onclick={ctx.link().callback(|_| Msg::AskImplement)}
+                        />
+                    }
+                });
+                let netbox = (!details.netbox_active).then(|| {
+                    html! {
+                        <Button
+                            variant={ButtonVariant::Secondary}
+                            label="In Netbox aktivieren"
+                            disabled={self.saving}
+                            onclick={ctx.link().callback(|_| Msg::AskNetboxActive)}
+                        />
+                    }
+                });
+                [implement, netbox]
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
         html! {
-            <PageLayout title={object_title("Planung bearbeiten", self.details.loaded().map(|details| &details.name))}>{self.view_content(ctx)}</PageLayout>
+            <PageLayout {title} {actions}>{self.view_content(ctx)}</PageLayout>
         }
     }
 
@@ -408,24 +440,19 @@ impl EditPlan {
                             </FormGroup>
 
                             <FormGroup label="Name">
-                                <InputGroup>
-                                    <InputGroupItem fill=true>
-                                        <TextInput
-                                            value={self.edit_name.clone()}
-                                            onchange={ctx.link().callback(Msg::UpdateNameInput)}
-                                            disabled={!can_rename || self.saving}
-                                        />
-                                    </InputGroupItem>
-                                    <InputGroupItem>
-                                        <Button
-                                            label="Umbenennen"
-                                            variant={ButtonVariant::Secondary}
-                                            disabled={!can_rename || !name_changed || self.saving}
-                                            onclick={ctx.link().callback(|_| Msg::SaveName)}
-                                        />
-                                    </InputGroupItem>
-                                </InputGroup>
+                                <TextInput
+                                    value={self.edit_name.clone()}
+                                    onchange={ctx.link().callback(Msg::UpdateNameInput)}
+                                    disabled={!can_rename || self.saving}
+                                />
                             </FormGroup>
+                            if can_rename {
+                                <SaveActions
+                                    can_save={name_changed}
+                                    saving={self.saving}
+                                    on_save={ctx.link().callback(|()| Msg::SaveName)}
+                                />
+                            }
                             <FormGroup label="Netbox">
                                 if details.netbox_active {
                                     <div>
@@ -434,16 +461,6 @@ impl EditPlan {
                                     </div>
                                 } else {
                                     <div>{"Netbox zeigt die Circuits einer anderen Planung."}</div>
-                                    if role >= Role::Admin {
-                                        <div class="pf-v6-u-mt-sm">
-                                            <Button
-                                                variant={ButtonVariant::Secondary}
-                                                label="In Netbox aktivieren"
-                                                disabled={self.saving}
-                                                onclick={ctx.link().callback(|_| Msg::AskNetboxActive)}
-                                            />
-                                        </div>
-                                    }
                                 }
                             </FormGroup>
                         </Form>
@@ -457,18 +474,6 @@ impl EditPlan {
                                     empty="Keine geplanten Änderungen."
                                 />
                             </div>
-                            if role >= Role::Admin {
-                                <div class="pf-v6-u-mt-xl">
-                                    <ActionGroup>
-                                        <Button
-                                            label="Planung abschliessen"
-                                            variant={ButtonVariant::Primary}
-                                            disabled={self.saving}
-                                            onclick={ctx.link().callback(|_| Msg::AskImplement)}
-                                        />
-                                    </ActionGroup>
-                                </div>
-                            }
                         }
                     </PanelMainBody>
                 </PanelMain>
