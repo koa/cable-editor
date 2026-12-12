@@ -26,7 +26,8 @@ use crate::graphql::authenticated::connections::{FiberOwnEnd, PortUsageUpdateAct
 use itertools::Itertools;
 use patternfly_yew::prelude::{
     Alert, AlertType, Button, ButtonVariant, Cell, CellContext, ColumnWidth, FormGroup, Grid,
-    GridItem, Icon, Panel, PanelMain, PanelMainBody, TableColumn, TableEntryRenderer, TableHeader,
+    GridItem, Icon, Panel, PanelMain, PanelMainBody, Switch, TableColumn, TableEntryRenderer,
+    TableHeader,
 };
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -179,6 +180,8 @@ pub struct LoopPortEditor {
 
     saving: bool,
     missing_port_count: usize,
+    /// Also the fibers used elsewhere, which can't be looped
+    show_used: bool,
     unsaved: Unsaved,
 }
 
@@ -195,6 +198,7 @@ pub enum Msg {
     SaveFailed(FrontendError),
     PrepareLoopStates,
     ResetFiber(i32, i32),
+    ShowUsed(bool),
 }
 
 impl Component for LoopPortEditor {
@@ -209,6 +213,7 @@ impl Component for LoopPortEditor {
             fiber_states: BTreeMap::new(),
             saving: false,
             missing_port_count: 0,
+            show_used: false,
             unsaved: Unsaved::new(ctx.link()),
         }
     }
@@ -436,6 +441,10 @@ impl Component for LoopPortEditor {
                 true
             }
 
+            Msg::ShowUsed(show) => {
+                self.show_used = show;
+                true
+            }
             Msg::PrepareLoopStates => {
                 self.fiber_states = self.calculate_current_states(ctx.props().panel_id);
                 true
@@ -607,7 +616,19 @@ impl LoopPortEditor {
         let mut rows = Vec::new();
         let scope = ctx.link().clone();
 
+        // Fibers used elsewhere can't be looped: hidden unless asked for, unless changed in the plan
+        let used = self
+            .fiber_states
+            .values()
+            .filter(|data| matches!(data.status, FiberStatus::UsedElsewhere))
+            .count();
         for ((bundle, fiber), data) in self.fiber_states.iter() {
+            if !self.show_used
+                && matches!(data.status, FiberStatus::UsedElsewhere)
+                && !data.modified_in_plan
+            {
+                continue;
+            }
             rows.push(FiberLoopEntry {
                 bundle: *bundle,
                 fiber: *fiber,
@@ -629,11 +650,20 @@ impl LoopPortEditor {
         };
 
         html! {
-            <ListTable<Columns, FiberLoopEntry>
-                {header}
-                rows={Rc::new(rows)}
-                empty="Die Kabel haben keine Fasern."
-            />
+            <>
+                if used > 0 {
+                    <Switch
+                        label={format!("Anderweitig belegte Fasern zeigen ({used})")}
+                        checked={self.show_used}
+                        onchange={scope.callback(Msg::ShowUsed)}
+                    />
+                }
+                <ListTable<Columns, FiberLoopEntry>
+                    {header}
+                    rows={Rc::new(rows)}
+                    empty="Alle Fasern sind anderweitig belegt."
+                />
+            </>
         }
     }
 

@@ -358,8 +358,11 @@ impl AttachFiber {
             <Panel>
                 <PanelMain>
                     <PanelMainBody>
-                        { for validation_errors.iter().map(|err| html! {
-                            <Alert title={err.clone()} r#type={AlertType::Warning} inline=true />
+                        // One warning per rule, naming its ports, not one per port
+                        { for validation_errors.iter().map(|(rule, ports)| html! {
+                            <Alert title={*rule} r#type={AlertType::Warning} inline=true>
+                                <p>{format!("{}: {}", if ports.len() == 1 { "Port" } else { "Ports" }, ports.join(", "))}</p>
+                            </Alert>
                         }) }
 
                         <Saving saving={self.saving}>
@@ -378,8 +381,9 @@ impl AttachFiber {
         }
     }
 
-    fn validate(&self) -> Box<[String]> {
-        let mut errors = Vec::new();
+    /// The rules the ports break, each with the ports breaking it
+    fn validate(&self) -> BTreeMap<&'static str, Vec<String>> {
+        let mut errors = BTreeMap::<&'static str, Vec<String>>::new();
 
         if let Load::Loaded(situation) = &self.current_situation {
             for port in &situation.ports {
@@ -396,30 +400,35 @@ impl AttachFiber {
                     .get(&(port.id, PortSide::BACK))
                     .unwrap_or(&SlotState::Empty);
 
-                let port_label = port.label.as_deref().unwrap_or("Unbenannt");
+                let label = port_label(port.label.as_deref(), port.order_number);
 
                 match port.port_type {
                     PortType::Splice => {
                         if (front == &SlotState::Empty && back != &SlotState::Empty)
                             || (front != &SlotState::Empty && back == &SlotState::Empty)
                         {
-                            errors.push(format!(
-                                "Port {}: Spleiss muss beidseitig belegt oder komplett leer sein.",
-                                port_label
-                            ));
+                            errors
+                                .entry("Ein Spleiss muss beidseitig belegt oder leer sein.")
+                                .or_default()
+                                .push(label.to_string());
                         }
                     }
                     PortType::Connector
                         if front != &SlotState::Empty && back == &SlotState::Empty =>
                     {
-                        errors.push(format!("Port {}: Stecker benötigt zwingend eine Back-Belegung, wenn Front belegt ist.", port_label));
+                        errors
+                            .entry(
+                                "Ein Stecker mit belegter Front braucht ein Pigtail auf dem Back.",
+                            )
+                            .or_default()
+                            .push(label.to_string());
                     }
                     _ => {}
                 }
             }
         }
 
-        errors.into_boxed_slice()
+        errors
     }
 
     fn has_changes(&self) -> bool {
