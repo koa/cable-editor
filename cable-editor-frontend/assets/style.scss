@@ -9,6 +9,8 @@
 $phone: "screen and (max-width: 47.99rem)";
 $not-phone: "screen and (min-width: 48rem)";
 $wide: "screen and (min-width: 62rem)";
+// The column of a table's labels on phones, wide enough for most of them, the rest for the values
+$phone-label-width: 7rem;
 
 // Label font (components/label_printer.rs), copied to the dist root by index.html
 @font-face {
@@ -1042,6 +1044,14 @@ $fibers: (
   gap: var(--pf-t--global--spacer--xs);
 }
 
+// PatternFly's grid mode (every other `ListTable`) labels like `.list-table--printable`, not with
+// 40% of the width
+.pf-v6-c-table.pf-m-grid-md :where(.pf-v6-c-table__th, .pf-v6-c-table__td)[data-label] {
+  @media #{$phone} {
+    grid-template-columns: $phone-label-width minmax(0, 1fr);
+  }
+}
+
 // `ListTable` of a page that is printed: on phone screens a block per row, each cell labelled with
 // its column, like PatternFly's grid mode, which depends on the width alone and would turn the
 // printed page into blocks too
@@ -1058,7 +1068,7 @@ $fibers: (
 
     td {
       display: grid;
-      grid-template-columns: 6rem minmax(0, 1fr);
+      grid-template-columns: $phone-label-width minmax(0, 1fr);
       gap: var(--pf-t--global--spacer--sm);
       padding-block: var(--pf-t--global--spacer--xs);
       // Lined up with the first cell
